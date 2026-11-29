@@ -121,9 +121,21 @@ export function columnChart(el, opts) {
   const groupW = ns * barW + (ns - 1) * 2;
   const labelEvery = Math.ceil(n / Math.max(2, Math.floor(plotW / 58)));
 
+  // opts.line: draw each series as a line through the category centers instead of bars.
+  const dots = opts.line ? series.map((ser) => {
+    const pts = categories.map((_, i) => [left + i * band + band / 2, y(ser.values[i] ?? 0)]);
+    const d = pts.map(([px, py], i) => `${i ? "L" : "M"}${px.toFixed(1)},${py.toFixed(1)}`).join("");
+    svg.append(s("path", { class: "series-line", d, stroke: ser.color }));
+    return pts.map(([px, py]) => {
+      const dot = s("circle", { class: "series-dot", cx: px, cy: py, r: 3, fill: ser.color });
+      svg.append(dot);
+      return dot;
+    });
+  }) : null;
+
   categories.forEach((cat, i) => {
     const gx = left + i * band + (band - groupW) / 2;
-    const bars = series.map((ser, j) => {
+    const bars = opts.line ? dots.map((d) => d[i]) : series.map((ser, j) => {
       const v = ser.values[i] ?? 0;
       const top = y(v);
       const hgt = y(scale.min) - top;
@@ -140,10 +152,10 @@ export function columnChart(el, opts) {
       "aria-label": `${opts.titles[i]}: ${series.map((ser) => `${ser.name} ${format(ser.values[i] ?? 0)}`).join(", ")}` });
     const rows = () => series.map((ser) => ({ name: ser.name, color: ser.color, value: format(ser.values[i] ?? 0) }));
     const enter = (cx, cy) => {
-      bars.forEach((b) => b && b.setAttribute("opacity", "0.75"));
+      bars.forEach((b) => b && (opts.line ? b.setAttribute("r", "5") : b.setAttribute("opacity", "0.75")));
       showTooltip(cx, cy, opts.titles[i], rows(), opts.notes?.[i] || []);
     };
-    const leave = () => { bars.forEach((b) => b && b.removeAttribute("opacity")); hideTooltip(); };
+    const leave = () => { bars.forEach((b) => b && (opts.line ? b.setAttribute("r", "3") : b.removeAttribute("opacity"))); hideTooltip(); };
     hit.addEventListener("pointermove", (e) => enter(e.clientX, e.clientY));
     hit.addEventListener("pointerleave", leave);
     hit.addEventListener("focus", () => { const r = hit.getBoundingClientRect(); enter(r.left + r.width / 2, r.top + 40); });

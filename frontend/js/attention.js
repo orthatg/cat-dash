@@ -134,11 +134,19 @@ export function feederProblems(feeder, cats = []) {
   const blocked = codes.some((p) => BLOCKING.has(p));
   if (blocked || message) {
     const detail = message ? `${feeder.name} reports ${message.toLowerCase()}.` : `${feeder.name} can't dispense food.`;
-    const meal = feeder.next_feed_at ? ` Clear it before the ${dayClock(feeder.next_feed_at).replace(/^Today /, "")} meal.` : "";
+    const meal = feeder.next_feed_at ? ` Clear it before ${mealWhen(feeder.next_feed_at)} meal.` : "";
     add("warning", "bowlEmpty", blocked ? `${whose} is blocked` : `${whose} reported a problem`, detail + meal);
   }
   if (feeder.food_low) add("warning", "bowlEmpty", `${whose} is low on food`, "Top up the hopper.");
   return out;
+}
+
+/** "the 7:00 PM" today, "tomorrow's 1:00 AM", or "the Sun 7:00 PM" further out. */
+function mealWhen(at) {
+  const when = dayClock(at);
+  if (when.startsWith("Today ")) return `the ${when.slice(6)}`;
+  if (when.startsWith("Tomorrow ")) return `tomorrow's ${when.slice(9)}`;
+  return `the ${when}`;
 }
 
 /** Roomba problems, from the status the dashboard fetched. */
@@ -195,5 +203,6 @@ export function renderAttention(container, problems, status, catColors = {}) {
           p.hint ? h("p", { class: "alert-hint", text: p.hint }) : null))));
   }
   const n = problems.length;
-  document.title = n ? `(${n}) Cat Dash` : "Cat Dash";
+  const base = document.title.replace(/^\(\d+\) /, "") || "Cat Dash"; // keeps the page's own title
+  document.title = n ? `(${n}) ${base}` : base;
 }
