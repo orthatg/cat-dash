@@ -477,7 +477,6 @@ function setupRange() {
   sync();
   for (const button of buttons) {
     button.addEventListener("click", (event) => {
-      event.preventDefault(); // the buttons sit in <summary>: don't toggle "More"
       state.days = Number(button.dataset.days);
       saveDays(state.days);
       sync();
@@ -513,9 +512,16 @@ function renderUpdated() {
 
 setupRange();
 renderToday();
-watchRoomba((roomba) => {
+const roombaWatch = watchRoomba((roomba) => {
   state.roomba = roomba;
   renderCards();
+});
+// Ask for fresh data without a reload: dispatch `catdash:refresh` on window with
+// detail { what: "roomba" | "history" } (the demo page uses it; manual refresh can later).
+window.addEventListener("catdash:refresh", (event) => {
+  const what = event.detail?.what;
+  if (what === "roomba") roombaWatch.refresh();
+  if (what === "history") loadHistory();
 });
 subscribe(onStatus, setLive);
 setInterval(renderToday, 60_000);

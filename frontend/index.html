@@ -36,12 +36,15 @@
           <summary>
             <span class="more-label">History</span>
             <span id="more-summary" class="facts"></span>
-            <span class="range" role="radiogroup" aria-label="History range">
+          </summary>
+          <div class="more-bar">
+            <span class="more-bar-label" id="range-label">Last</span>
+            <span class="range" role="radiogroup" aria-labelledby="range-label">
               <button type="button" role="radio" data-days="7" aria-checked="false">7d</button>
               <button type="button" role="radio" data-days="30" aria-checked="true">30d</button>
               <button type="button" role="radio" data-days="90" aria-checked="false">90d</button>
             </span>
-          </summary>
+          </div>
           <div id="insight-tiles" class="insight-grid"></div>
           <div id="more-charts" class="charts"></div>
         </details>

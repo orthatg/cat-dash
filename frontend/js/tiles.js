@@ -162,7 +162,8 @@ function roombaRow(rb, now) {
     sub = bits.join(" · ");
     // Narrow cards show only what it's doing and the bin.
     short = [s.state !== "cleaning" && st.tone !== "critical" ? st.word : null,
-      s.bin_full ? "bin full" : s.bin_present === false ? "bin missing" : "bin OK"].filter(Boolean).join(" · ");
+      s.bin_full ? "bin full" : s.bin_present === false ? "bin missing" : "bin OK",
+      rb.failure ? "can't reach it now" : null].filter(Boolean).join(" · ");
     kind = st.tone === "critical" ? "critical" : s.bin_full || s.bin_present === false ? "warning" : s.state === "cleaning" ? "info" : "ok";
   }
   const name = s?.name ? `Roomba · ${s.name}` : "Roomba";
@@ -219,6 +220,7 @@ export function catCard({ name, color, feeder, blocked, stats }) {
   const eat = stats.eatMin;
   const litter = stats.litterToday;
   return h("section", { class: "card card-cat", "aria-label": name },
+    h("span", { class: "cat-badge", "aria-hidden": "true" }, pictogram("bowl", { size: 20 })),
     art,
     h("div", { class: "cat-main" },
       h("div", { class: "cat-top" },
@@ -269,6 +271,7 @@ export function gapsTile(cats, catColors) {
     return insightBlock(c.name, color, headline, `usually ${hours(g.p25_hours)}–${hours(g.p75_hours)}`, (el) =>
       columnChart(el, {
         height: 84,
+        line: true,
         categories: g.histogram.map(gapLabel),
         labels: g.histogram.map(gapLabel),
         titles: g.histogram.map((b) => (b.to_hours == null ? `${b.from_hours} h or more` : `${b.from_hours}–${b.to_hours} h apart`)),
