@@ -62,10 +62,22 @@ function Control({ f, settings, set }) {
 
 /** Says which history the charts show; the snapshot falls back to generated without the file. */
 function SourceNote({ settings }) {
-  const text = historySource.current === "snapshot"
-    ? "Real history saved in snapshot.json, moved to end today. Today's numbers come from the panel."
-    : settings.historySource === "snapshot" ? "No snapshot.json, so the charts show generated history." : "Showing generated history.";
-  return <p className="demo-note">{text}</p>;
+  return <p className="demo-note">{sourceText(settings)}</p>;
+}
+
+function sourceText(settings) {
+  if (historySource.current === "snapshot") {
+    return "Real history saved in snapshot.json, moved to end today. Today's numbers come from the panel.";
+  }
+  if (settings.historySource === "snapshot") return "No snapshot.json, so the charts show generated history.";
+  return "Showing generated history.";
+}
+
+/** One entry of a section: a subheading, the history-source note, or a control. */
+function Field({ f, settings, set }) {
+  if (f.heading) return <p className="demo-sub">{f.heading}</p>;
+  if (f.note) return <SourceNote settings={settings} />;
+  return <Control f={f} settings={settings} set={set} />;
 }
 
 export function DemoPanel({ open, onClose, gearRef }) {
@@ -118,9 +130,7 @@ export function DemoPanel({ open, onClose, gearRef }) {
       {sections().map((sec) => (
         <details key={sec.title} className="demo-section" open={sec.open}>
           <summary>{sec.title}</summary>
-          {sec.fields.map((f, i) => (f.heading ? <p key={i} className="demo-sub">{f.heading}</p>
-            : f.note ? <SourceNote key={i} settings={settings} />
-              : <Control key={f.path} f={f} settings={settings} set={set} />))}
+          {sec.fields.map((f, i) => <Field key={f.path ?? i} f={f} settings={settings} set={set} />)}
         </details>
       ))}
     </div>

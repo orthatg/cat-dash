@@ -71,6 +71,26 @@ function History({ dash }) {
   );
 }
 
+/** A drawer and a litter card per box, then the cleaning card. */
+function HeroCards({ boxes, roomba, now, catColors }) {
+  return (
+    <>
+      {boxes.length === 0 && <p className="muted">No litter box connected.</p>}
+      {boxes.map((box) => [
+        <DrawerCard key={`${box.device_id}-drawer`} d={readDrawer(box, now)} />,
+        <LitterCard key={`${box.device_id}-litter`} l={readLitter(box)} />,
+      ])}
+      <CleaningCard c={readCleaning(boxes[0] || null, roomba, now)} catColors={catColors} />
+    </>
+  );
+}
+
+/** Cat cards appear once history says which cat eats where. */
+function CatCards({ cats, catColors }) {
+  if (cats.length === 0) return <p className="muted">Loading the cats…</p>;
+  return cats.map((cat) => <CatCard key={cat.name} cat={cat} color={catColors[cat.name]} />);
+}
+
 /**
  * @param {{ badge?: React.ReactNode, headerExtra?: React.ReactNode, children?: React.ReactNode }} props
  *   `badge` goes after the title, `headerExtra` at the end of the header, `children` inside the
@@ -110,22 +130,12 @@ export function Dashboard({ badge, headerExtra, children }) {
       <ErrorsBanner messages={status ? readErrors(status) : []} />
       <main>
         <div className="hero" aria-label="Litter box and cleaning">
-          {!status ? <p className="muted">Loading…</p> : (
-            <>
-              {boxes.length
-                ? boxes.map((box) => [
-                  <DrawerCard key={`${box.device_id}-drawer`} d={readDrawer(box, now)} />,
-                  <LitterCard key={`${box.device_id}-litter`} l={readLitter(box)} />,
-                ])
-                : <p className="muted">No litter box connected.</p>}
-              <CleaningCard c={readCleaning(boxes[0] || null, roomba, now)} catColors={catColors} />
-            </>
-          )}
+          {status
+            ? <HeroCards boxes={boxes} roomba={roomba} now={now} catColors={catColors} />
+            : <p className="muted">Loading…</p>}
         </div>
         <div className="cats" aria-label="Cats">
-          {status && (cats.length
-            ? cats.map((cat) => <CatCard key={cat.name} cat={cat} color={catColors[cat.name]} />)
-            : <p className="muted">Loading the cats…</p>)}
+          {status && <CatCards cats={cats} catColors={catColors} />}
         </div>
         <History dash={dash} />
       </main>

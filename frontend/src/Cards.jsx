@@ -15,26 +15,35 @@ function CardHead({ icon, label }) {
 
 const TAG = { critical: "Now", warning: "Soon" };
 
+/** The cat's face when the problem is about a cat, otherwise the problem's icon. */
+function AlertPic({ p, catColors }) {
+  if (p.cat) return <CatAvatar name={p.cat} color={catColors[p.cat]} size={60} image={54} />;
+  return <span className="alert-icon"><Pictogram name={p.icon} size={30} /></span>;
+}
+
+function Alert({ p, catColors }) {
+  return (
+    <div className="alert" data-level={p.level} role={p.level === "critical" ? "alert" : "status"}>
+      <AlertPic p={p} catColors={catColors} />
+      <div className="alert-body">
+        <p className="alert-title"><span>{p.title}</span><span className="alert-tag">{TAG[p.level] || ""}</span></p>
+        {p.hint && <p className="alert-hint">{p.hint}</p>}
+      </div>
+    </div>
+  );
+}
+
 /** `readout` from readAttention. */
 export function AttentionBar({ readout, catColors }) {
   return (
     <section className="attention" data-level={readout.level} aria-label="What needs you" aria-live="polite">
-      {readout.items.length === 0 ? (
+      {readout.items.length === 0 && (
         <div className="calm">
           <Pictogram name="check" size={28} />
           <p><strong>All clear. </strong><span>{readout.calm}</span></p>
         </div>
-      ) : readout.items.map((p) => (
-        <div key={`${p.source}-${p.title}`} className="alert" data-level={p.level} role={p.level === "critical" ? "alert" : "status"}>
-          {p.cat
-            ? <CatAvatar name={p.cat} color={catColors[p.cat]} size={60} image={54} />
-            : <span className="alert-icon"><Pictogram name={p.icon} size={30} /></span>}
-          <div className="alert-body">
-            <p className="alert-title"><span>{p.title}</span><span className="alert-tag">{TAG[p.level] || ""}</span></p>
-            {p.hint && <p className="alert-hint">{p.hint}</p>}
-          </div>
-        </div>
-      ))}
+      )}
+      {readout.items.map((p) => <Alert key={`${p.source}-${p.title}`} p={p} catColors={catColors} />)}
     </section>
   );
 }
@@ -135,19 +144,18 @@ function CleanRow({ row, pic }) {
   );
 }
 
+/** The cat in the box while one is, otherwise a broom. */
+function BoxPic({ cat, catColors }) {
+  if (cat) return <CatAvatar name={cat} color={catColors[cat]} size={64} image={56} />;
+  return <span className="row-pic"><Pictogram name="broom" size={32} /></span>;
+}
+
 /** `c` from readCleaning. */
 export function CleaningCard({ c, catColors }) {
   return (
     <section className="card card-cleaning" aria-label="Cleaning">
       <CardHead icon="sparkle" label="Cleaning" />
-      {c.box && (
-        <CleanRow
-          row={c.box}
-          pic={c.box.cat
-            ? <CatAvatar name={c.box.cat} color={catColors[c.box.cat]} size={64} image={56} />
-            : <span className="row-pic"><Pictogram name="broom" size={32} /></span>}
-        />
-      )}
+      {c.box && <CleanRow row={c.box} pic={<BoxPic cat={c.box.cat} catColors={catColors} />} />}
       <CleanRow row={c.roomba} pic={<span className="row-pic"><Pictogram name="robot" size={36} /></span>} />
     </section>
   );
