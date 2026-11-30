@@ -100,7 +100,8 @@ let active = null; // id of the scenario the settings came from, until something
 let settings = load();
 
 function load() {
-  const fromUrl = new URLSearchParams(location.search).get("scenario");
+  // No `location` outside a browser (the read-out tests import this model).
+  const fromUrl = globalThis.location ? new URLSearchParams(location.search).get("scenario") : null;
   if (fromUrl && SCENARIOS.some((x) => x.id === fromUrl)) { active = fromUrl; return scenario(fromUrl); }
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
@@ -232,6 +233,7 @@ export function statusJson(s = settings, now = Date.now()) {
       updated_at: iso(reported),
     };
   });
+  /** @type {Record<string, string>} */
   const errors = {};
   if (s.integrationError === "petlibro") errors.petlibro = "Petlibro login failed; retrying in 30 min";
   if (s.integrationError === "litterrobot") errors.litterrobot = "Whisker login failed; retrying in 30 min";

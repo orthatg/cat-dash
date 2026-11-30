@@ -6,21 +6,6 @@ import { api } from "./source.js";
 
 const REFRESH_MS = 60_000;
 
-/** Plain-language state: the words the Cleaning card shows for what the robot is doing. */
-export function roombaState(s) {
-  switch (s?.state) {
-    case "stuck": return { word: "Stuck", tone: "critical" };
-    case "error": return { word: "Needs attention", tone: "critical" };
-    case "cleaning": return { word: "Cleaning now", tone: "info" };
-    case "paused": return { word: "Paused", tone: "info" };
-    case "returning": return { word: "Heading home", tone: "info" };
-    case "charging": return { word: "Docked", tone: "ok" };
-    case "docked": return { word: "Docked", tone: "ok" };
-    case "idle": return { word: "Off the dock", tone: "info" };
-    default: return { word: "Status unknown", tone: "info" };
-  }
-}
-
 /**
  * Watch the Roomba. `onChange({ phase, data, failure })` runs after every fetch:
  * phase "loading" | "ok" | "error" | "unconfigured"; `data` is the last good status (kept

@@ -68,17 +68,11 @@ export function pictogram(name, { size = 20, label } = {}) {
   return svg;
 }
 
-export function errorsBanner(container, status) {
-  container.replaceChildren();
-  const messages = [];
-  const label = (name) => (name === "litterrobot" ? "Litter-Robot" : name === "petlibro" ? "Petlibro" : name);
-  for (const [name, message] of Object.entries(status.errors || {})) messages.push(`${label(name)}: ${message}`);
-  for (const [name, ok] of Object.entries(status.configured || {})) {
-    if (!ok && name !== "roomba") // the Roomba tile has its own calm "not set up yet" state
-      messages.push(`${label(name)} isn't configured (see backend/README.md).`);
-  }
+/** One line per message from readErrors; hidden when there are none. */
+export function errorsBanner(container, messages) {
   container.hidden = messages.length === 0;
-  for (const message of messages) container.append(h("p", {}, pictogram("alert", { size: 16 }), h("span", { text: message })));
+  container.replaceChildren(...messages.map((message) =>
+    h("p", {}, pictogram("alert", { size: 16 }), h("span", { text: message }))));
 }
 
 // Cat portraits live in assets/cats/<name>.jpg (lower-case). Missing file -> colored disc.
