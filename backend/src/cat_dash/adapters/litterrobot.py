@@ -26,6 +26,8 @@ from pylitterbot.utils import to_timestamp
 
 from ..cats import attribute
 from ..drawer import FillModel, detect_empties, fill_model, forecast
+from ..hopper import dispense_value
+from ..hopper import estimate as hopper_estimate
 from ..hub import Hub
 from ..models import CatProfile, LitterBoxStatus, LitterEvent
 from ..store import Store
@@ -221,7 +223,7 @@ class LitterRobotAdapter:
         self._last_snapshot: dict[str, tuple[datetime, tuple]] = {}
         self._insights: dict[str, Insight] = {}
         # device_id -> {"last_clean_cycle_at": dt, "last_cat_detected_at": dt}
-        self._latest: dict[str, dict[str, datetime | None]] = {}
+        self._latest: dict[str, dict[str, Any]] = {}
         self._last_code: dict[str, str | None] = {}
         self._last_drawer: dict[str, float] = {}
         self._cats: list[CatProfile] = []
@@ -448,9 +450,27 @@ class LitterRobotAdapter:
                     if last_emptied
                     else None
                 ),
+                **await self._hopper_fields(device_id, empties),
             }
             self._insights[device_id] = await robot.get_insight(days=30)
             self._on_robot_update(robot)
+
+    async def _hopper_fields(
+        self, device_id: str, empties: list[tuple[datetime, float]]
+    ) -> dict[str, Any]:
+        rows = await self._store.litter_events_with_text(device_id, "Litter Dispensed")
+        dispenses = [(t, v) for t, text in rows if (v := dispense_value(text)) is not None]
+        found = hopper_estimate(empties, dispenses, datetime.now(UTC))
+        if found is None:
+            return {}
+        return {
+            "hopper_percent": found.percent,
+            "hopper_empty": found.empty,
+            "hopper_refilled_at": found.refilled_at,
+            "hopper_dispenses_since_refill": found.dispenses_since_refill,
+            "hopper_capacity_dispenses": found.capacity_dispenses,
+            "hopper_empty_at": found.empty_at,
+        }
 
 
 def _log_task_error(task: asyncio.Task) -> None:

@@ -46,6 +46,14 @@ class LitterBoxStatus(BaseModel):
     drawer_usual_empty_percent: float | None = None
     drawer_needs_emptying_at: datetime | None = None
     drawer_full_at: datetime | None = None
+    # LitterHopper estimate: no sensor, so inferred from "Litter Dispensed" activity and
+    # refilling at every drawer empty (see cat_dash.hopper).
+    hopper_percent: float | None = None
+    hopper_empty: bool | None = None
+    hopper_refilled_at: datetime | None = None
+    hopper_dispenses_since_refill: int | None = None
+    hopper_capacity_dispenses: float | None = None
+    hopper_empty_at: datetime | None = None
     updated_at: datetime
 
 

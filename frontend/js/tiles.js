@@ -92,18 +92,39 @@ export function litterCard(box) {
     ? "M26.8 92h96.4l-2.2 14a10 10 0 0 1-10 8H39a10 10 0 0 1-10-8Z"
     : "M19 40h112l-10 66a10 10 0 0 1-10 8H39a10 10 0 0 1-10-8Z";
   const word = level === "empty" ? "Empty" : low ? "Needs refill" : "Good";
-  const sub = level === "empty" ? "Refill the box" : low ? "Top it up, or check the hopper" : "The level sensor reads optimal";
+  const hopper = hopperState(box);
+  const sub = level === "empty" ? "Refill the box" : low ? "Top it up, or check the hopper" : hopper ? hopper.text : "The level sensor reads optimal";
   const tub = svg("svg", { class: "tub", viewBox: "0 0 150 120", role: "img", "aria-label": low ? "Litter is low and needs a refill" : "Litter level is good" },
     svg("rect", { class: "tub-rim", x: 6, y: 20, width: 138, height: 8, rx: 4 }),
     svg("path", { class: "tub-body", d: "M16 28h118l-12 78a10 10 0 0 1-10 8H38a10 10 0 0 1-10-8L16 28Z" }),
     svg("path", { class: "tub-sand", d: sand }),
     low ? null : svg("path", { class: "tub-grain", d: "M30 54h90M32 70h86M34 86h82M36 101h78" }));
-  return h("section", { class: "card card-litter", "data-level": level, "aria-label": "Litter" },
+  return h("section", { class: "card card-litter", "data-level": level, "data-hopper": hopper?.level, "aria-label": "Litter" },
     cardHead("litter", "Litter"),
-    h("div", { class: "tub-disc" }, tub),
+    h("div", { class: "tub-disc" }, tub, hopper
+      ? ring({ size: 220, r: 105, width: 10, p: hopper.p, cls: "ring-hopper", label: hopper.label })
+      : null),
     h("div", { class: "card-read" },
       h("p", { class: "card-value" }, pictogram(low ? "alert" : "check", { size: 24 }), h("span", { text: word })),
-      h("p", { class: "card-sub", text: sub })));
+      h("p", { class: "card-sub", text: sub, title: hopper?.why })));
+}
+
+/** The hopper has no sensor: the backend estimates it from "Litter Dispensed" activity,
+ *  assuming it's refilled whenever the drawer is emptied. Shown as a ring around the tub. */
+function hopperState(box) {
+  const pct = box.hopper_percent;
+  if (pct == null) return null;
+  const empty = !!box.hopper_empty;
+  const out = toDate(box.hopper_empty_at);
+  const level = empty ? "empty" : pct <= 25 ? "low" : "ok";
+  const text = empty ? "Hopper is likely out: refill it"
+    : `Hopper ~${number(pct)}%${out ? ` · lasts to ${dayClock(out).replace(/^(Today|Tomorrow) /, (w) => w.toLowerCase())}` : ""}`;
+  const since = box.hopper_dispenses_since_refill;
+  const cap = box.hopper_capacity_dispenses;
+  const why = `Estimate: the hopper has no sensor. Assumes it was refilled when the drawer was last emptied${
+    box.hopper_refilled_at ? ` (${dayClock(toDate(box.hopper_refilled_at))})` : ""}; ${since ?? 0} of about ${number(cap)} dispenses used since.`;
+  return { p: empty ? 0 : pct / 100, level, text, why,
+    label: empty ? "Litter hopper is likely empty (estimate)" : `Litter hopper about ${number(pct)}% full (estimate)` };
 }
 
 // ---------- cleaning: litter box + Roomba ----------

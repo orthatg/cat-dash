@@ -51,6 +51,7 @@ function sections() {
       { path: "box.status", label: "Status", type: "select", options: STATUS_CODES.map((c) => ({ value: c, label: STATUS_LABELS[c] || c })) },
       { path: "box.drawer", label: "Waste drawer", type: "range", min: 0, max: 110, step: 1, unit: "%" },
       { path: "box.emptiedDaysAgo", label: "Emptied", type: "range", min: 0.1, max: 8, step: 0.1, unit: "days ago" },
+      { path: "box.hopper", label: "Hopper (estimate)", type: "range", min: 0, max: 100, step: 5, unit: "%" },
       { path: "box.litter", label: "Litter", type: "select", options: opts([["OPTIMAL", "Good"], ["REFILL", "Needs refill"], ["EMPTY", "Empty"]]) },
       { path: "box.lastCat", label: "Last cat", type: "select", options: Object.keys(CATS).map((c) => ({ value: c, label: c })) },
       { path: "box.visitMinAgo", label: "Last visit", type: "range", min: 0, max: 600, step: 1, unit: "min ago" },

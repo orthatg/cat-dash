@@ -26,6 +26,7 @@ export function defaults() {
       status: "RDY", // Litter-Robot status code (OFFLINE / OFF included)
       drawer: 42, // %
       emptiedDaysAgo: 2,
+      hopper: 70, // estimated % left; 0 = ran dry
       litter: "OPTIMAL", // OPTIMAL | REFILL | EMPTY
       lastCat: "Zora",
       visitMinAgo: 55,
@@ -59,6 +60,8 @@ export const SCENARIOS = [
   } },
   { id: "litter-refill", label: "Litter low", apply: (s) => { s.box.litter = "REFILL"; } },
   { id: "litter-empty", label: "Out of litter", apply: (s) => { s.box.litter = "EMPTY"; } },
+  { id: "hopper-low", label: "Hopper low", apply: (s) => { s.box.hopper = 15; s.box.drawer = 80; s.box.emptiedDaysAgo = 4.1; } },
+  { id: "hopper-empty", label: "Hopper empty", apply: (s) => { s.box.hopper = 0; s.box.drawer = 89; s.box.emptiedDaysAgo = 4.6; } },
   { id: "cleaning-now", label: "Cleaning now", apply: (s) => { Object.assign(s.box, { status: "CCP", visitMinAgo: 11, cleanMinAgo: 140 }); } },
   { id: "cat-waiting", label: "Clean pending", apply: (s) => { Object.assign(s.box, { status: "CD", lastCat: "Maui", visitMinAgo: 3, cleanMinAgo: 140 }); } },
   { id: "clean-overdue", label: "Clean didn't run", apply: (s) => { Object.assign(s.box, { visitMinAgo: 42, cleanMinAgo: 200 }); } },
@@ -156,6 +159,8 @@ export const store = {
 // ---------- status (what /api/status and the SSE stream send) ----------
 
 const iso = (ms) => new Date(ms).toISOString();
+const HOPPER_DISPENSES = 8; // a full hopper lasts about 8 top-ups (live LR4, Nov 2026)
+const DISPENSES_PER_DAY = 1.7;
 
 export function statusJson(s = settings, now = Date.now()) {
   const reported = now - s.reportAgeMin * MIN;
@@ -191,6 +196,12 @@ export function statusJson(s = settings, now = Date.now()) {
     drawer_usual_empty_percent: USUAL_EMPTY,
     drawer_needs_emptying_at: iso(now + daysToUsual * DAY),
     drawer_full_at: iso(now + daysToFull * DAY),
+    hopper_percent: b.hopper,
+    hopper_empty: b.hopper <= 0,
+    hopper_refilled_at: iso(now - b.emptiedDaysAgo * DAY),
+    hopper_dispenses_since_refill: Math.round(((100 - b.hopper) / 100) * HOPPER_DISPENSES),
+    hopper_capacity_dispenses: HOPPER_DISPENSES,
+    hopper_empty_at: b.hopper > 0 ? iso(now + ((b.hopper / 100) * HOPPER_DISPENSES / DISPENSES_PER_DAY) * DAY) : null,
     updated_at: iso(reported),
   };
   const feeders = Object.entries(s.feeders).map(([name, f], i) => {

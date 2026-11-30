@@ -109,6 +109,7 @@ export function litterProblems(box, now = Date.now()) {
   const litter = litterLevel(box);
   if (litter === "empty") add("critical", "litter", "Out of litter", "Refill the box.");
   else if (litter === "refill") add("warning", "litter", "Litter needs a refill", "Top it up, or check the hopper isn't empty.");
+  else if (box.hopper_empty) add("warning", "litter", "Hopper is likely out of litter", "Refill it. This is an estimate from the robot's top-ups; the hopper has no sensor.");
   return out;
 }
 

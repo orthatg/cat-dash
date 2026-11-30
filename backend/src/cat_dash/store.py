@@ -326,6 +326,20 @@ class Store:
 
         return [(_dt(r[0]), r[1]) for r in await self._run(read)]
 
+    async def litter_events_with_text(
+        self, device_id: str, prefix: str
+    ) -> list[tuple[datetime, str]]:
+        """(time, text) of the events whose text starts with `prefix`, oldest first."""
+
+        def read():
+            return self._conn.execute(
+                "SELECT ts, text FROM litter_events WHERE device_id = ? AND text LIKE ?"
+                " ORDER BY ts",
+                (device_id, prefix.replace("%", "") + "%"),
+            ).fetchall()
+
+        return [(_dt(r[0]), r[1]) for r in await self._run(read)]
+
     async def count_litter_events(
         self, device_id: str, code: str, after: datetime | None, before: datetime | None = None
     ) -> int:
