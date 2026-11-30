@@ -1,0 +1,272 @@
+// The dashboard's cards. Drawing only: what each card says comes from js/readouts.js.
+
+import { useCallback, useState } from "react";
+import { columnChart } from "../js/charts.js";
+import { number } from "../js/format.js";
+import { CatAvatar, ImperativeChart, Pictogram, Ring } from "./ui.jsx";
+
+function CardHead({ icon, label }) {
+  return (
+    <p className="card-head"><Pictogram name={icon} size={20} /><span>{label}</span></p>
+  );
+}
+
+// ---------- attention bar ----------
+
+const TAG = { critical: "Now", warning: "Soon" };
+
+/** `readout` from readAttention. */
+export function AttentionBar({ readout, catColors }) {
+  return (
+    <section className="attention" data-level={readout.level} aria-label="What needs you" aria-live="polite">
+      {readout.items.length === 0 ? (
+        <div className="calm">
+          <Pictogram name="check" size={28} />
+          <p><strong>All clear. </strong><span>{readout.calm}</span></p>
+        </div>
+      ) : readout.items.map((p) => (
+        <div key={`${p.source}-${p.title}`} className="alert" data-level={p.level} role={p.level === "critical" ? "alert" : "status"}>
+          {p.cat
+            ? <CatAvatar name={p.cat} color={catColors[p.cat]} size={60} image={54} />
+            : <span className="alert-icon"><Pictogram name={p.icon} size={30} /></span>}
+          <div className="alert-body">
+            <p className="alert-title"><span>{p.title}</span><span className="alert-tag">{TAG[p.level] || ""}</span></p>
+            {p.hint && <p className="alert-hint">{p.hint}</p>}
+          </div>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+/** One line per message from readErrors. */
+export function ErrorsBanner({ messages }) {
+  return (
+    <div className="errors" hidden={messages.length === 0}>
+      {messages.map((m) => <p key={m}><Pictogram name="alert" size={16} /><span>{m}</span></p>)}
+    </div>
+  );
+}
+
+// ---------- waste drawer ----------
+
+/** `d` from readDrawer. */
+export function DrawerCard({ d }) {
+  return (
+    <section className="card card-drawer" data-level={d.level} aria-label="Waste drawer">
+      <CardHead icon="drawer" label="Waste drawer" />
+      <div className="dial">
+        <Ring size={200} r={84} width={16} p={d.p} cls="ring-drawer" mark={d.mark} label={d.ringLabel} />
+        <div className="dial-read">
+          <p className="dial-num"><span>{number(d.percent)}</span><span className="dial-unit">%</span></p>
+          <p className="dial-dir"><Pictogram name="arrowUp" size={14} /><span>filling</span></p>
+        </div>
+      </div>
+      <div className="card-read">
+        <p className="card-kicker"><Pictogram name="calendar" size={16} /><span>{d.kicker}</span></p>
+        <p className="card-value">{d.when}</p>
+        {d.sub && <p className="card-sub">{d.sub}</p>}
+      </div>
+    </section>
+  );
+}
+
+// ---------- litter ----------
+
+// The tub's inside runs from y=40 (full) down to its rounded bottom at y=114; the walls
+// slope in from x 19..131 at the top to 29..121 at y=106.
+const sandEdges = (y) => { const k = ((Math.min(y, 106) - 40) * 10) / 66; return [19 + k, 131 - k]; };
+/** The sand's top edge for a 0..1 fill, or null for none at all. */
+function sandTop(p) {
+  if (!(p > 0)) return null;
+  return Math.min(104, 114 - Math.min(1, p) * 74); // a sliver stays visible down to ~1%
+}
+function sandPath(y) {
+  const [l, r] = sandEdges(y);
+  return `M${l.toFixed(1)} ${y.toFixed(1)}H${r.toFixed(1)}L121 106a10 10 0 0 1-10 8H39a10 10 0 0 1-10-8Z`;
+}
+function grainPath(top) {
+  return [54, 70, 86, 101].filter((y) => y > top + 8)
+    .map((y) => { const [a, b] = sandEdges(y); return `M${(a + 11).toFixed(1)} ${y}H${(b - 11).toFixed(1)}`; }).join("");
+}
+
+/** `l` from readLitter. */
+export function LitterCard({ l }) {
+  const top = sandTop(l.fill);
+  const named = l.tubLabel != null;
+  return (
+    <section className="card card-litter" data-level={l.level} data-hopper={l.hopper?.level} aria-label="Litter">
+      <CardHead icon="litter" label="Litter" />
+      <div className="tub-disc">
+        <svg className="tub" viewBox="0 0 150 120" {...(named ? { role: "img", "aria-label": l.tubLabel } : { "aria-hidden": "true" })}>
+          <rect className="tub-rim" x={6} y={20} width={138} height={8} rx={4} />
+          <path className="tub-body" d="M16 28h118l-12 78a10 10 0 0 1-10 8H38a10 10 0 0 1-10-8L16 28Z" />
+          {top != null && <path className="tub-sand" d={sandPath(top)} />}
+          {top != null && !l.low && <path className="tub-grain" d={grainPath(top)} />}
+        </svg>
+        {l.hopper && <Ring size={220} r={105} width={10} p={l.hopper.p} cls="ring-hopper" label={l.hopper.label} />}
+      </div>
+      <div className="card-read">
+        <p className="card-value"><Pictogram name={l.low ? "alert" : "check"} size={24} /><span>{l.word}</span></p>
+        <p className="card-sub" title={l.hopper?.why}>{l.sub}</p>
+      </div>
+    </section>
+  );
+}
+
+// ---------- cleaning: litter box + Roomba ----------
+
+const BADGE = { ok: "check", critical: "x", info: "clock", warning: "alert" };
+
+function CleanRow({ row, pic }) {
+  return (
+    <div className="clean-row" data-kind={row.kind}>
+      <div className="row-pic-wrap">
+        {pic}
+        <span className="badge" data-kind={row.kind}><Pictogram name={BADGE[row.kind] || "clock"} size={14} /></span>
+      </div>
+      <div className="row-text">
+        <p className="row-label">{row.label}</p>
+        <p className="row-title">{row.title}</p>
+        {row.sub && <p className={row.short ? "row-sub sub-full" : "row-sub"}>{row.sub}</p>}
+        {row.short && <p className="row-sub sub-short">{row.short}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** `c` from readCleaning. */
+export function CleaningCard({ c, catColors }) {
+  return (
+    <section className="card card-cleaning" aria-label="Cleaning">
+      <CardHead icon="sparkle" label="Cleaning" />
+      {c.box && (
+        <CleanRow
+          row={c.box}
+          pic={c.box.cat
+            ? <CatAvatar name={c.box.cat} color={catColors[c.box.cat]} size={64} image={56} />
+            : <span className="row-pic"><Pictogram name="broom" size={32} /></span>}
+        />
+      )}
+      <CleanRow row={c.roomba} pic={<span className="row-pic"><Pictogram name="robot" size={36} /></span>} />
+    </section>
+  );
+}
+
+// ---------- cats ----------
+
+const BOWL = ["M3.5 10h17a8.5 8.5 0 0 1-17 0Z", "M8.5 6.5h.01M12 5h.01M15.5 6.5h.01"];
+const TUB = ["M3.5 7.5h17l-1.5 8a2 2 0 0 1-2 1.6H7a2 2 0 0 1-2-1.6l-1.5-8Z", "M7 12c1.7-1.5 3.3-1.5 5 0s3.3 1.5 5 0"];
+
+/** A ring with the number and unit inside and a one-line caption under it. */
+function StatRing({ stat, caption, icon, color }) {
+  return (
+    <div className="stat">
+      <div className="stat-dial">
+        <Ring size={92} r={38} width={8} p={stat.p} cls="ring-cat" label={stat.label} style={{ "--ring": color }} />
+        <p className="stat-read"><span className="stat-num">{stat.value}</span><span className="stat-unit">{stat.unit}</span></p>
+      </div>
+      <p className="stat-cap">
+        <svg className="cap-icon" viewBox="0 0 24 24" aria-hidden="true"><path d={icon[0]} /><path d={icon[1]} /></svg>
+        <span>{caption}</span>
+      </p>
+    </div>
+  );
+}
+
+function CatArt({ name, color }) {
+  const [missing, setMissing] = useState(false);
+  return (
+    <div className="cat-art" style={{ "--ring": color }}>
+      {missing ? <CatAvatar name={name} color={color} size={140} image={124} /> : (
+        <>
+          <span className="cat-halo" />
+          <img
+            className="cutout" src={`assets/cats/${encodeURIComponent(name.toLowerCase())}-cutout.png`}
+            alt={`Drawing of ${name}`} loading="lazy" onError={() => setMissing(true)}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
+/** `cat` from readCats; `color` is the cat's identity color. */
+export function CatCard({ cat, color }) {
+  return (
+    <section className="card card-cat" aria-label={cat.name}>
+      <span className="cat-badge" aria-hidden="true"><Pictogram name="bowl" size={20} /></span>
+      <CatArt name={cat.name} color={color} />
+      <div className="cat-main">
+        <div className="cat-top">
+          <div>
+            <h2 className="cat-name"><span className="cat-dot" style={{ background: color }} /><span>{cat.name}</span></h2>
+            {cat.feeder && <p className="card-sub">{cat.feeder.name} feeder</p>}
+          </div>
+          {cat.blocked && <p className="chip-warn"><Pictogram name="alert" size={16} /><span>Feeder blocked</span></p>}
+        </div>
+        <div className="stats">
+          <StatRing stat={cat.eat} caption="Eating today" icon={BOWL} color={color} />
+          <StatRing stat={cat.litter} caption="Litter today" icon={TUB} color={color} />
+        </div>
+        {cat.nextMeal && <p className="cat-next"><Pictogram name="clock" size={18} /><span>{cat.nextMeal}</span></p>}
+      </div>
+    </section>
+  );
+}
+
+// ---------- pattern tiles (inside History) ----------
+
+/** One cat's mini chart. `options(color)` gives columnChart its options beyond the data. */
+function Insight({ name, color, headline, sub, chart, options }) {
+  // Redraw only when the data or color changes, not on every render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const draw = useCallback((el) => columnChart(el, { ...chart, series: [{ name, color, values: chart.values }], ...options }), [chart, color]);
+  return (
+    <div className="insight">
+      <div className="insight-head">
+        <div className="who"><CatAvatar name={name} color={color} size={40} image={35} /><span>{name}</span></div>
+        <div className="insight-num">{headline}</div>
+        <div className="insight-sub">{sub}</div>
+      </div>
+      <ImperativeChart className="mini-chart" draw={draw} />
+    </div>
+  );
+}
+
+/** `gaps` from readGaps. */
+export function GapsTile({ gaps, catColors }) {
+  return (
+    <article className="card tile-insight">
+      <h2 className="tile-title"><Pictogram name="clock" /><span>Between litter visits</span></h2>
+      <p className="tile-note">Hours between visits, share of all gaps</p>
+      {gaps.length ? gaps.map((g) => (
+        <Insight
+          key={g.name} name={g.name} color={catColors[g.name]} headline={<span>{g.headline}</span>} sub={g.sub} chart={g.chart}
+          options={{ height: 84, line: true, format: (v) => `${number(v)}%`, ariaLabel: `${g.name}: time between litter box visits` }}
+        />
+      )) : <p className="muted">Not enough visits yet.</p>}
+    </article>
+  );
+}
+
+/** `meals` from readMeals. */
+export function MealsTile({ meals, catColors }) {
+  return (
+    <article className="card tile-insight">
+      <h2 className="tile-title">
+        <Pictogram name="bowl" /><Pictogram name="chevron" size={14} /><Pictogram name="litter" />
+        <span>Litter after meals</span>
+      </h2>
+      <p className="tile-note">Litter box visits before and after each meal. Line = chance (1×).</p>
+      {meals.length ? meals.map((m) => (
+        <Insight
+          key={m.name} name={m.name} color={catColors[m.name]} sub={m.sub} chart={m.chart}
+          headline={<><span>{m.ratio}</span><span className="unit">×</span></>}
+          options={{ height: 84, reference: { value: 1, label: "" }, format: (v) => `${number(v, 1)}×`,
+            ariaLabel: `${m.name}: litter box visits around meals, relative to chance` }}
+        />
+      )) : <p className="muted">Not enough overlap yet.</p>}
+    </article>
+  );
+}
