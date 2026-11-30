@@ -1,7 +1,7 @@
 // The dashboard's cards: waste drawer (ring), litter (good / needs refill), cleaning (litter box +
 // Roomba), one card per cat (portrait + two rings), and the pattern charts inside History.
 
-import { agoText, cycleState, drawerLevel, litterLevel } from "./attention.js";
+import { agoText, cycleState, drawerLevel, faultName, lastCleanText, litterLevel } from "./attention.js";
 import { columnChart } from "./charts.js";
 import { catAvatar, h, pictogram } from "./dom.js";
 import { clock, dayClock, number, shortIn, toDate } from "./format.js";
@@ -88,22 +88,60 @@ export function drawerCard(box, now = Date.now()) {
 export function litterCard(box) {
   const level = litterLevel(box); // good | refill | empty
   const low = level !== "good";
-  const sand = low
-    ? "M26.8 92h96.4l-2.2 14a10 10 0 0 1-10 8H39a10 10 0 0 1-10-8Z"
-    : "M19 40h112l-10 66a10 10 0 0 1-10 8H39a10 10 0 0 1-10-8Z";
   const word = level === "empty" ? "Empty" : low ? "Needs refill" : "Good";
-  const sub = level === "empty" ? "Refill the box" : low ? "Top it up, or check the hopper" : "The level sensor reads optimal";
-  const tub = svg("svg", { class: "tub", viewBox: "0 0 150 120", role: "img", "aria-label": low ? "Litter is low and needs a refill" : "Litter level is good" },
+  const hopper = hopperState(box);
+  // How full to draw the tub: the robot's own low reading wins; otherwise the hopper estimate.
+  const fill = low ? 0.3 : hopper ? hopper.p : 1;
+  const top = sandTop(fill);
+  const sub = level === "empty" ? "Refill the box" : low ? "Top it up, or check the hopper" : hopper ? hopper.text : "The level sensor reads optimal";
+  // With an estimate, the ring around the tub carries the label; the drawing just echoes it.
+  const named = low || !hopper;
+  const tub = svg("svg", { class: "tub", viewBox: "0 0 150 120", role: named ? "img" : null,
+    "aria-label": named ? (low ? "Litter is low and needs a refill" : "Litter level is good") : null, "aria-hidden": named ? null : "true" },
     svg("rect", { class: "tub-rim", x: 6, y: 20, width: 138, height: 8, rx: 4 }),
     svg("path", { class: "tub-body", d: "M16 28h118l-12 78a10 10 0 0 1-10 8H38a10 10 0 0 1-10-8L16 28Z" }),
-    svg("path", { class: "tub-sand", d: sand }),
-    low ? null : svg("path", { class: "tub-grain", d: "M30 54h90M32 70h86M34 86h82M36 101h78" }));
-  return h("section", { class: "card card-litter", "data-level": level, "aria-label": "Litter" },
+    top == null ? null : svg("path", { class: "tub-sand", d: sandPath(top) }),
+    top == null || low ? null : svg("path", { class: "tub-grain",
+      d: [54, 70, 86, 101].filter((y) => y > top + 8).map((y) => { const [l, r] = sandEdges(y); return `M${(l + 11).toFixed(1)} ${y}H${(r - 11).toFixed(1)}`; }).join("") }));
+  return h("section", { class: "card card-litter", "data-level": level, "data-hopper": hopper?.level, "aria-label": "Litter" },
     cardHead("litter", "Litter"),
-    h("div", { class: "tub-disc" }, tub),
+    h("div", { class: "tub-disc" }, tub, hopper
+      ? ring({ size: 220, r: 105, width: 10, p: hopper.p, cls: "ring-hopper", label: hopper.label })
+      : null),
     h("div", { class: "card-read" },
       h("p", { class: "card-value" }, pictogram(low ? "alert" : "check", { size: 24 }), h("span", { text: word })),
-      h("p", { class: "card-sub", text: sub })));
+      h("p", { class: "card-sub", text: sub, title: hopper?.why })));
+}
+
+// The tub's inside runs from y=40 (full) down to its rounded bottom at y=114; the walls
+// slope in from x 19..131 at the top to 29..121 at y=106.
+const sandEdges = (y) => { const k = ((Math.min(y, 106) - 40) * 10) / 66; return [19 + k, 131 - k]; };
+/** The sand's top edge for a 0..1 fill, or null for none at all. */
+function sandTop(p) {
+  if (!(p > 0)) return null;
+  return Math.min(104, 114 - Math.min(1, p) * 74); // a sliver stays visible down to ~1%
+}
+function sandPath(y) {
+  const [l, r] = sandEdges(y);
+  return `M${l.toFixed(1)} ${y.toFixed(1)}H${r.toFixed(1)}L121 106a10 10 0 0 1-10 8H39a10 10 0 0 1-10-8Z`;
+}
+
+/** The hopper has no sensor: the backend estimates it from "Litter Dispensed" activity,
+ *  assuming it's refilled whenever the drawer is emptied. Shown as a ring around the tub. */
+function hopperState(box) {
+  const pct = box.hopper_percent;
+  if (pct == null) return null;
+  const empty = !!box.hopper_empty;
+  const out = toDate(box.hopper_empty_at);
+  const level = empty ? "empty" : pct <= 25 ? "low" : "ok";
+  const text = empty ? "Hopper is likely out: refill it"
+    : `Hopper ~${number(pct)}%${out ? ` · lasts to ${dayClock(out).replace(/^(Today|Tomorrow) /, (w) => w.toLowerCase())}` : ""}`;
+  const since = box.hopper_dispenses_since_refill;
+  const cap = box.hopper_capacity_dispenses;
+  const why = `Estimate: the hopper has no sensor. Assumes it was refilled when the drawer was last emptied${
+    box.hopper_refilled_at ? ` (${dayClock(toDate(box.hopper_refilled_at))})` : ""}; ${since ?? 0} of about ${number(cap)} dispenses used since.`;
+  return { p: empty ? 0 : pct / 100, level, text, why,
+    label: empty ? "Litter hopper is likely empty (estimate)" : `Litter hopper about ${number(pct)}% full (estimate)` };
 }
 
 // ---------- cleaning: litter box + Roomba ----------
@@ -121,11 +159,22 @@ function boxRow(box, catColors, now) {
   const drawer = drawerLevel(box, now);
   const cat = box.last_cat;
   const visited = cycle.sinceVisit != null ? `${cat || "A cat"} visited ${agoText(cycle.sinceVisit)}` : null;
+  const code = box.status_code;
+  const fault = faultName(code);
+  // Whenever it isn't cleaning as it should, say when it last did.
+  const stuck = (...why) => {
+    const last = lastCleanText(box, now);
+    const parts = why.filter(Boolean);
+    return parts.length ? [...parts, last[0].toLowerCase() + last.slice(1)].join(" · ") : last;
+  };
   let title, sub, kind;
-  if (drawer === "full") [title, sub, kind] = ["Not cleaning", ["Waiting for the drawer", visited].filter(Boolean).join(" · "), "critical"];
+  if (box.online === false || code === "OFFLINE") [title, sub, kind] = ["Offline", stuck(), "critical"];
+  else if (box.powered_on === false || code === "OFF") [title, sub, kind] = ["Switched off", stuck(), "critical"];
+  else if (fault) [title, sub, kind] = ["Not cleaning", stuck(fault, visited), "critical"];
+  else if (drawer === "full") [title, sub, kind] = ["Not cleaning", stuck("Waiting for the drawer", visited), "critical"];
   else if (cycle.kind === "running") [title, sub, kind] = ["Cleaning now", visited, "info"];
   else if (cycle.kind === "waiting") [title, sub, kind] = [cycle.minutesLeft ? `Cleans in ${cycle.minutesLeft} min` : "Cleaning soon", visited, "info"];
-  else if (cycle.kind === "overdue") [title, sub, kind] = ["Clean didn't run", visited, "critical"];
+  else if (cycle.kind === "overdue") [title, sub, kind] = ["Clean didn't run", stuck(visited), "critical"];
   else if (cycle.sinceClean != null) [title, sub, kind] = [`Cleaned ${keep(agoText(cycle.sinceClean))}`, cat ? `After ${cat}'s visit` : visited, "ok"];
   else [title, sub, kind] = ["No clean yet", null, "info"];
   if (box.sleeping) sub = [sub, "sleep mode"].filter(Boolean).join(" · ");

@@ -170,6 +170,14 @@ main { display: grid; gap: 20px; }
 .tub-disc { width: 220px; height: 220px; border-radius: 50%; background: var(--sand-disc); display: grid; place-items: center; }
 .card-litter[data-level="refill"] .tub-disc, .card-litter[data-level="empty"] .tub-disc { background: var(--sand-disc-low); }
 .tub { width: 150px; height: 120px; }
+/* hopper estimate: a thin ring around the tub */
+.tub-disc { position: relative; }
+.tub-disc .ring-hopper { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ring-hopper .ring-track { stroke: var(--ink); stroke-opacity: 0.08; }
+.ring-hopper .ring-fill { stroke: var(--sand); }
+.card-litter[data-hopper="low"] .ring-hopper .ring-fill { stroke: var(--warn); }
+.card-litter[data-hopper="empty"] .ring-hopper .ring-track { stroke: var(--crit-track); stroke-opacity: 1; }
+.card-litter[data-hopper="empty"] .ring-hopper .ring-fill { display: none; }
 .tub-rim { fill: var(--ink); }
 .tub-body { fill: var(--card); stroke: var(--ink); stroke-width: 5; stroke-linejoin: round; }
 .tub-sand { fill: var(--sand); }

@@ -2,7 +2,7 @@
 // problems, worst first, plus the alert list that shows them at the top of the page.
 
 import { catAvatar, h, pictogram } from "./dom.js";
-import { dayClock, number } from "./format.js";
+import { clock, dayClock, number } from "./format.js";
 
 const MIN = 60_000;
 /** The box waits this long after the last visit before it cleans. */
@@ -23,6 +23,17 @@ const FAULTS = {
   PD: ["Pinch detected", "Check the globe opening is clear."],
   SPF: ["Pinch detected at startup", "Check the globe opening is clear."],
 };
+
+/** The fault's name for a fault status code, else null. */
+export const faultName = (code) => FAULTS[code]?.[0] ?? null;
+
+/** "Last clean 10:32 AM (35 min ago)", or "Yesterday 9:10 PM" / "Sat 4:02 PM" for older ones. */
+export function lastCleanText(box, now = Date.now()) {
+  const at = box.last_clean_cycle_at ? Date.parse(box.last_clean_cycle_at) : null;
+  if (at == null) return "No clean on record";
+  const when = new Date(at).toDateString() === new Date(now).toDateString() ? clock(at) : dayClock(at);
+  return `Last clean ${when} (${agoText(Math.round((now - at) / MIN))})`;
+}
 
 export function agoText(minutes) {
   if (minutes == null) return "never";
@@ -103,12 +114,13 @@ export function litterProblems(box, now = Date.now()) {
   // A full drawer already explains a missed clean, so don't list both.
   if (cycle.kind === "overdue" && drawer !== "full" && !FAULTS[code] && !box.sleeping) {
     add("critical", "broom", "Clean cycle didn't run",
-      `Last visit was ${cycle.sinceVisit} min ago. It should start ${CLEAN_WAIT_MIN} min after a visit.`);
+      `Last visit was ${cycle.sinceVisit} min ago. It should start ${CLEAN_WAIT_MIN} min after a visit. ${lastCleanText(box, now)}.`);
   }
 
   const litter = litterLevel(box);
   if (litter === "empty") add("critical", "litter", "Out of litter", "Refill the box.");
   else if (litter === "refill") add("warning", "litter", "Litter needs a refill", "Top it up, or check the hopper isn't empty.");
+  else if (box.hopper_empty) add("warning", "litter", "Hopper is likely out of litter", "Refill it. This is an estimate from the robot's top-ups; the hopper has no sensor.");
   return out;
 }
 
