@@ -10,12 +10,10 @@
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&amp;family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&amp;display=swap" />
     <link rel="stylesheet" href="styles.css" />
     <link rel="stylesheet" href="demo/demo.css" />
-    <!-- Demo: the dashboard code is the real one; only its data source is swapped for a local
-         model (demo/model.js). Open the gear (top right) to change the data. Needs no backend:
-         any static server works, e.g. `python3 -m http.server` in frontend/. -->
-    <script type="importmap">{ "imports": { "./js/api.js": "./demo/api.js" } }</script>
-    <script type="module" src="js/main.js"></script>
-    <script type="module" src="demo/panel.js"></script>
+    <!-- Demo: the dashboard code is the real one; only its data source is the local model
+         (demo/model.js) instead of the backend. Open the gear (top right) to change the data.
+         Needs no backend: `npm run dev` and open /demo.html, or serve the built dist/. -->
+    <script type="module" src="/demo/entry.js"></script>
   </head>
   <body>
     <div class="viz-root">

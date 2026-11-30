@@ -6,6 +6,12 @@
       "runtimeExecutable": "/opt/homebrew/bin/uv",
       "runtimeArgs": ["run", "--directory", "backend", "cat-dash"],
       "port": 8000
+    },
+    {
+      "name": "cat-dash-frontend",
+      "runtimeExecutable": "/opt/homebrew/bin/npm",
+      "runtimeArgs": ["run", "dev", "--prefix", "frontend"],
+      "port": 5173
     }
   ]
 }
