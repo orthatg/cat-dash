@@ -26,6 +26,7 @@ export function historyCharts(history, days, colors, now = Date.now()) {
       parseDay(d).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }),
     ),
     domain: [new Date(now - days * 86_400_000), new Date(now)],
+    now,
   };
   return [
     ...history.litter.flatMap((entry) => litterCharts(entry, ctx, history.litter.length > 1, colors)),
@@ -103,8 +104,8 @@ export function litterCharts({ box, daily, drawer, cats }, ctx, multipleBoxes, {
   const series = [{ name: "Drawer", color: LITTER, points: levels }];
   let chartDomain = domain;
   const fullAt = box.drawer_full_at ? new Date(box.drawer_full_at) : null;
-  if (fullAt && box.drawer_needs_emptying_at && fullAt - Date.now() < 14 * 86_400_000) {
-    const now = new Date();
+  if (fullAt && box.drawer_needs_emptying_at && fullAt.getTime() - ctx.now < 14 * 86_400_000) {
+    const now = new Date(ctx.now);
     const dueAt = new Date(box.drawer_needs_emptying_at);
     series.push({
       name: "Forecast",

@@ -16,7 +16,7 @@ import {
 } from "./Cards.jsx";
 import { catToken } from "./derive.js";
 import { historyCharts } from "./historyCharts.js";
-import { ImperativeNode } from "./ui.jsx";
+import { ImperativeNode, Pictogram } from "./ui.jsx";
 import { RANGES, useDashboard } from "./useDashboard.js";
 import { useReadouts } from "./useReadouts.js";
 
@@ -45,8 +45,21 @@ function Header({ live, status, now, badge, extra }) {
   );
 }
 
+/** History didn't load: said in the summary (seen while collapsed), with a retry inside. */
+function HistoryError({ stale, onRetry }) {
+  return (
+    <p className="history-error" role="alert">
+      <Pictogram name="alert" size={16} />
+      <span>{stale ? "Couldn't refresh the history. Showing the last one loaded." : "Couldn't load the history."}</span>
+      <button type="button" className="text-button" onClick={onRetry}>
+        Try again
+      </button>
+    </p>
+  );
+}
+
 function History({ dash, readouts }) {
-  const { history, days, setDays, historyLoading, catColors, feederColors, feederCats } = dash;
+  const { history, days, setDays, historyLoading, historyFailed, refresh, catColors, feederColors, feederCats } = dash;
   const { facts, gaps, meals } = readouts;
   const builders = useMemo(
     () =>
@@ -69,8 +82,10 @@ function History({ dash, readouts }) {
               {fact.map((part, j) => (part.strong ? <strong key={j}>{part.text}</strong> : part.text))}
             </span>
           ))}
+          {historyFailed && <span className="fact fact-failed">Didn't load</span>}
         </span>
       </summary>
+      {historyFailed && <HistoryError stale={history != null} onRetry={refresh} />}
       <div className="more-bar">
         <span className="more-bar-label" id="range-label">
           Last
@@ -111,7 +126,8 @@ function HeroCards({ litterBoxes, cleaning, catColors }) {
 }
 
 /** Cat cards appear once history says which cat eats where. */
-function CatCards({ cats, catColors }) {
+function CatCards({ cats, catColors, historyFailed }) {
+  if (cats.length === 0 && historyFailed) return <p className="muted">Couldn't load the cats (no history).</p>;
   if (cats.length === 0) return <p className="muted">Loading the cats…</p>;
   return cats.map((cat) => <CatCard key={cat.name} cat={cat} color={catColors[cat.name]} />);
 }
@@ -161,7 +177,7 @@ export function Dashboard({ badge, headerExtra, children }) {
           )}
         </div>
         <div className="cats" aria-label="Cats">
-          {status && <CatCards cats={cats} catColors={catColors} />}
+          {status && <CatCards cats={cats} catColors={catColors} historyFailed={dash.historyFailed} />}
         </div>
         <History dash={dash} readouts={readouts} />
       </main>

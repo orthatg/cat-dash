@@ -104,6 +104,41 @@ describe("useDashboard", () => {
     expect(source.history).toHaveBeenLastCalledWith(expect.anything(), 7);
   });
 
+  test("a failed refresh says so and keeps what was loaded", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const source = memorySource();
+    const { result } = setup(source);
+    source.push(status());
+    await waitFor(() => expect(result.current.history?.insights.days).toBe(30));
+    expect(result.current.historyFailed).toBe(false);
+    source.history.mockRejectedValue(Object.assign(new Error("HTTP 500"), { status: 500 }));
+    act(() => result.current.refresh());
+    await waitFor(() => expect(result.current.historyFailed).toBe(true));
+    expect(result.current.history?.insights.days).toBe(30);
+  });
+
+  test("a range that fails to load says so, with nothing from another range", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const source = memorySource();
+    const { result } = setup(source);
+    source.push(status());
+    await waitFor(() => expect(result.current.history?.insights.days).toBe(30));
+    source.history.mockRejectedValue(new Error("HTTP 500"));
+    act(() => result.current.setDays(7));
+    await waitFor(() => expect(result.current.historyFailed).toBe(true));
+    expect(result.current.history).toBeUndefined();
+  });
+
+  test("history that never loaded fails with nothing to show", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const source = memorySource();
+    source.history.mockRejectedValue(new Error("HTTP 500"));
+    const { result } = setup(source);
+    source.push(status());
+    await waitFor(() => expect(result.current.historyFailed).toBe(true));
+    expect(result.current.history).toBeUndefined();
+  });
+
   test("a slow answer for an old range never replaces the new one", async () => {
     const source = memorySource();
     /** @type {(v: unknown) => void} */

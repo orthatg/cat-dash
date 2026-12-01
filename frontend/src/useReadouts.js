@@ -28,7 +28,7 @@ export function useReadouts({ status, roomba, now, feederCats, catStats, history
   );
   const errors = useMemo(() => (status ? readErrors(status) : []), [status]);
   const litterBoxes = useMemo(
-    () => boxes.map((box) => ({ id: box.device_id, drawer: readDrawer(box, now), litter: readLitter(box) })),
+    () => boxes.map((box) => ({ id: box.device_id, drawer: readDrawer(box, now), litter: readLitter(box, now) })),
     [boxes, now],
   );
   const cleaning = useMemo(() => readCleaning(boxes[0] || null, roomba, now), [boxes, roomba, now]);

@@ -1,11 +1,12 @@
-// Demo stand-in for ../js/api.js: same exports. demo.html swaps it in with an import map, so
-// the dashboard code runs unchanged. It never contacts the backend:
+// Demo stand-in for ../js/api.js: the same exports, used by the demo data source (source.js),
+// so the dashboard code runs unchanged. It never contacts the backend:
 //
 // - Status, the Roomba and today's numbers come from the local demo model (the panel edits them).
 // - History (the charts and the cats' "usual") comes from snapshot.json, a static copy of real
 //   history (refresh it with backend/scripts/capture_demo_snapshot.py), with every date moved
 //   forward so it ends today. Without the file, or with "Generated" picked, it's generated.
 
+import { isoDay } from "../js/format.js";
 import { history, roombaJson, statusJson, store } from "./model.js";
 
 const DAY = 86_400_000;
@@ -31,8 +32,7 @@ function snapshot() {
   return snapshotPromise;
 }
 
-const localDay = (d = new Date()) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const localDay = (d = new Date()) => isoDay(d);
 const addDays = (day, n) => {
   const [y, m, d] = day.split("-").map(Number);
   return localDay(new Date(y, m - 1, d + n));
