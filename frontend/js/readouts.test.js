@@ -64,7 +64,7 @@ function readScenario(/** @type {string} */ id) {
   return {
     attention: readAttention({ status, roomba: roomba.data, feederCats }, NOW),
     drawer: readDrawer(box, NOW),
-    litter: readLitter(box),
+    litter: readLitter(box, NOW),
     cleaning: readCleaning(box, roomba, NOW),
     cats: readCats({ boxes: status.litter_boxes, feeders: status.feeders, feederCats, catStats: {} }),
     errors: readErrors(status),
@@ -299,6 +299,13 @@ describe("waste drawer", () => {
   test("ring and notch fractions", () => {
     expect(readDrawer(makeBox({ waste_drawer_percent: 42 }), NOW)).toMatchObject({ p: 0.42, mark: 0.87, percent: 42 });
     expect(readDrawer(makeBox({ drawer_usual_empty_percent: null }), NOW).mark).toBeNull();
+  });
+  test("day words follow the `now` passed in, not the system clock", () => {
+    // The system clock says NOW; the read-out is asked about the next day.
+    const nextDay = NOW + 24 * 60 * MIN;
+    const box = makeBox({ waste_drawer_percent: 30, drawer_needs_emptying_at: ahead(24 * 60 + 60) });
+    expect(readDrawer(box, nextDay).when).toMatch(/^Today /);
+    expect(readDrawer(box, NOW).when).toMatch(/^Tomorrow /);
   });
   test("without a forecast it says how full it is", () => {
     expect(readDrawer(makeBox({ drawer_needs_emptying_at: null, waste_drawer_percent: 30 }), NOW)).toMatchObject({

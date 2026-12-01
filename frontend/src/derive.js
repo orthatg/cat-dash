@@ -2,6 +2,8 @@
 // What the dashboard derives from a range of history: which cats eat where, each cat's
 // identity color, and each cat's usual day. Pure.
 
+import { isoDay } from "../js/format.js";
+
 /** @typedef {import("./data/source.js").History} History */
 /** @typedef {import("../js/readouts.js").CatStats} CatStats */
 
@@ -15,7 +17,7 @@ export function dayList(/** @type {number} */ days, now = Date.now()) {
   const today = new Date(now);
   for (let i = days - 1; i >= 0; i--) {
     const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
-    out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
+    out.push(isoDay(d));
   }
   return out;
 }

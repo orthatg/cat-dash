@@ -58,6 +58,8 @@ const httpStatus = (err) => /** @type {{ status?: number }} */ (err ?? {}).statu
  * @property {RoombaWatch} roomba
  * @property {History | undefined} history the latest loaded range (kept while a new one loads)
  * @property {boolean} historyLoading
+ * @property {boolean} historyFailed the latest history request failed (`history` may still hold an
+ *   older range)
  * @property {number} days
  * @property {(days: number) => void} setDays
  * @property {Record<string, string[]>} feederCats feeder id → cats that eat there
@@ -160,6 +162,7 @@ export function useDashboard({ named = () => null } = {}) {
     roomba,
     history: data,
     historyLoading: history.isFetching,
+    historyFailed: history.isError,
     days,
     setDays,
     refresh,

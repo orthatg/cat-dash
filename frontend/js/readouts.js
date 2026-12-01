@@ -73,7 +73,7 @@ export function agoText(minutes) {
 export function lastCleanText(/** @type {LitterBox} */ box, now = Date.now()) {
   const at = ms(box.last_clean_cycle_at);
   if (at == null) return "No clean on record";
-  const when = sameDay(at, now) ? clock(at) : dayClock(at);
+  const when = sameDay(at, now) ? clock(at) : dayClock(at, now);
   return `Last clean ${when} (${agoText(Math.round((now - at) / MIN))})`;
 }
 
@@ -243,9 +243,9 @@ export function litterProblems(/** @type {LitterBox} */ box, now = Date.now()) {
   return out;
 }
 
-/** "the 7:00 PM" today, "tomorrow's 1:00 AM", or "the Sun 7:00 PM" further out. @param {string} at */
-function mealWhen(at) {
-  const when = dayClock(at);
+/** "the 7:00 PM" today, "tomorrow's 1:00 AM", or "the Sun 7:00 PM" further out. @param {string} at @param {number} now */
+function mealWhen(at, now) {
+  const when = dayClock(at, now);
   if (when.startsWith("Today ")) return `the ${when.slice(6)}`;
   if (when.startsWith("Tomorrow ")) return `tomorrow's ${when.slice(9)}`;
   return `the ${when}`;
@@ -257,7 +257,7 @@ function mealWhen(at) {
  * that eat there; with one, the item is about that cat.
  * @param {Feeder} feeder @param {string[]} [cats] @returns {AttentionItem[]}
  */
-export function feederProblems(feeder, cats = []) {
+export function feederProblems(feeder, cats = [], now = Date.now()) {
   /** @type {AttentionItem[]} */
   const out = [];
   const cat = cats.length === 1 ? cats[0] : null;
@@ -278,7 +278,7 @@ export function feederProblems(feeder, cats = []) {
   const blocked = codes.some((p) => BLOCKING.has(p));
   if (blocked || message) {
     const detail = message ? `${feeder.name} reports ${message.toLowerCase()}.` : `${feeder.name} can't dispense food.`;
-    const meal = feeder.next_feed_at ? ` Clear it before ${mealWhen(feeder.next_feed_at)} meal.` : "";
+    const meal = feeder.next_feed_at ? ` Clear it before ${mealWhen(feeder.next_feed_at, now)} meal.` : "";
     add("warning", "bowlEmpty", blocked ? `${whose} is blocked` : `${whose} reported a problem`, detail + meal);
   }
   if (feeder.food_low) add("warning", "bowlEmpty", `${whose} is low on food`, "Top up the hopper.");
@@ -326,14 +326,14 @@ export function roombaProblems(s) {
 export function readAttention({ status, roomba = null, feederCats = {} }, now = Date.now()) {
   const items = [
     ...(status?.litter_boxes || []).flatMap((b) => litterProblems(b, now)),
-    ...(status?.feeders || []).flatMap((f) => feederProblems(f, feederCats[f.device_id] || [])),
+    ...(status?.feeders || []).flatMap((f) => feederProblems(f, feederCats[f.device_id] || [], now)),
     ...roombaProblems(roomba),
   ];
   const rank = { critical: 0, warning: 1 };
   items.sort((a, b) => rank[a.level] - rank[b.level]);
   const box = status?.litter_boxes?.[0];
   const calm = box?.drawer_needs_emptying_at
-    ? `Next: empty the drawer by ${lowerDay(dayClock(box.drawer_needs_emptying_at))}.`
+    ? `Next: empty the drawer by ${lowerDay(dayClock(box.drawer_needs_emptying_at, now))}.`
     : "Nothing needs you right now.";
   return { level: items[0]?.level || "ok", items, calm };
 }
@@ -398,13 +398,13 @@ export function readDrawer(/** @type {LitterBox} */ box, now = Date.now()) {
       : level === "due"
         ? "Empty it today"
         : due
-          ? dayClock(due)
+          ? dayClock(due, now)
           : `${number(percent)}% full`;
   const sub =
     level === "full"
       ? "The box has stopped cleaning"
       : [
-          full ? `Full ${lowerDay(dayClock(full))}` : null,
+          full ? `Full ${lowerDay(dayClock(full, now))}` : null,
           box.drawer_fill_rate_per_day ? `fills ~${number(box.drawer_fill_rate_per_day)}% a day` : null,
         ]
           .filter(Boolean)
@@ -435,7 +435,7 @@ export function readDrawer(/** @type {LitterBox} */ box, now = Date.now()) {
  */
 
 /** @returns {HopperReadout | null} */
-function readHopper(/** @type {LitterBox} */ box) {
+function readHopper(/** @type {LitterBox} */ box, now = Date.now()) {
   const pct = box.hopper_percent;
   if (pct == null) return null;
   const empty = !!box.hopper_empty;
@@ -443,10 +443,10 @@ function readHopper(/** @type {LitterBox} */ box) {
   const level = empty ? "empty" : pct <= HOPPER_LOW_PERCENT ? "low" : "ok";
   const text = empty
     ? "Hopper is likely out: refill it"
-    : `Hopper ~${number(pct)}%${out ? ` · lasts to ${lowerDay(dayClock(out))}` : ""}`;
+    : `Hopper ~${number(pct)}%${out ? ` · lasts to ${lowerDay(dayClock(out, now))}` : ""}`;
   const refilled = toDate(box.hopper_refilled_at);
   const why = `Estimate: the hopper has no sensor. Assumes it was refilled when the drawer was last emptied${
-    refilled ? ` (${dayClock(refilled)})` : ""
+    refilled ? ` (${dayClock(refilled, now)})` : ""
   }; ${box.hopper_dispenses_since_refill ?? 0} of about ${number(box.hopper_capacity_dispenses)} dispenses used since.`;
   return {
     level,
@@ -469,10 +469,10 @@ function readHopper(/** @type {LitterBox} */ box) {
  */
 
 /** @returns {LitterReadout} */
-export function readLitter(/** @type {LitterBox} */ box) {
+export function readLitter(/** @type {LitterBox} */ box, now = Date.now()) {
   const level = litterLevel(box);
   const low = level !== "good";
-  const hopper = readHopper(box);
+  const hopper = readHopper(box, now);
   return {
     level,
     low,
@@ -562,7 +562,7 @@ function readRoombaRow(/** @type {RoombaWatch | null} */ rb, now = Date.now()) {
   const bin = s.bin_full ? "bin full" : s.bin_present === false ? "bin missing" : "bin OK";
   const unreachable = rb?.failure ? "can't reach it now" : null;
   const bits = [];
-  if (last && !cleaning) bits.push(sameDay(last.getTime(), now) ? clock(last) : dayClock(last));
+  if (last && !cleaning) bits.push(sameDay(last.getTime(), now) ? clock(last) : dayClock(last, now));
   if (!cleaning && !critical) bits.push(st.word.toLowerCase());
   if (s.battery_percent != null) bits.push(`${number(s.battery_percent)}%`);
   bits.push(bin);

@@ -2,6 +2,8 @@
 // same JSON the backend serves (status, Roomba, history). Times are stored as "minutes/hours
 // ago" and converted at read time, so a scenario looks the same whenever it's opened.
 
+import { dayList } from "../src/derive.js";
+
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
@@ -481,21 +483,11 @@ function rand(seed) {
   };
 }
 
-function localDays(days, now = Date.now()) {
-  const out = [];
-  const t = new Date(now);
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() - i);
-    out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
-  }
-  return out;
-}
-
 const around = (r, mean, spread) => Math.max(0, Math.round(mean + (r() - 0.5) * 2 * spread));
 
 export const history = {
   litterCatsDaily(days, s = settings) {
-    const list = localDays(days);
+    const list = dayList(days);
     const today = list.at(-1);
     return list.flatMap((date) =>
       Object.entries(CATS)
@@ -510,7 +502,7 @@ export const history = {
   litterDaily(days, s = settings) {
     const byDay = {};
     for (const row of this.litterCatsDaily(days, s)) (byDay[row.date] ||= []).push(row);
-    return localDays(days).map((date) => {
+    return dayList(days).map((date) => {
       const rows = byDay[date] || [];
       const visits = rows.reduce((n, r) => n + r.visits, 0);
       const zora = rows.find((r) => r.cat === "Zora");
@@ -564,11 +556,11 @@ export const history = {
     };
   },
   feederDaily(name, days) {
-    return localDays(days).map((date) => ({ date, portions: 6, feeds: 3 }));
+    return dayList(days).map((date) => ({ date, portions: 6, feeds: 3 }));
   },
   feederVisitsDaily(name, days, s = settings) {
     const cat = FEEDERS[name];
-    const list = localDays(days);
+    const list = dayList(days);
     const today = list.at(-1);
     return list.map((date) => {
       const r = rand(`${date}-${cat}-eat`);
