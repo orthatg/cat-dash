@@ -3,7 +3,7 @@
 // range (reloaded when something happens that changes it), the Roomba (polled gently while
 // the tab is visible), and what's derived from history. One hook, one return shape.
 
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, replaceEqualDeep, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useDataSource } from "./data/source.js";
 import { assignColors, catStatsOf, feederCatsOf, historyKey } from "./derive.js";
@@ -81,7 +81,9 @@ export function useDashboard({ named = () => null } = {}) {
   // ---- live status ----
   const [status, setStatus] = useState(/** @type {Status | null} */ (null));
   const [live, setLive] = useState(/** @type {LiveState} */ ("connecting"));
-  useEffect(() => source.subscribe(setStatus, setLive), [source]);
+  // Structural sharing: a status equal to the last one keeps its identity (and renders nothing),
+  // and the parts that didn't change keep theirs, like TanStack Query does for query data.
+  useEffect(() => source.subscribe((next) => setStatus((prev) => replaceEqualDeep(prev, next)), setLive), [source]);
 
   // ---- history ----
   const [days, setDaysState] = useState(loadDays);

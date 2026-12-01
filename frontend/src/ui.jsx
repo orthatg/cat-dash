@@ -1,8 +1,16 @@
 // Small shared pieces: pictograms, cat portraits, progress rings, and a wrapper that mounts the
 // existing (non-React) chart code.
 
-import { useEffect, useRef, useState } from "react";
+import { replaceEqualDeep } from "@tanstack/react-query";
+import { memo, useEffect, useRef, useState } from "react";
 import { ICONS } from "../js/dom.js";
+
+/**
+ * A card that renders again only when its props change in value, not just in identity:
+ * read-outs are plain data, worked out afresh on every clock tick even when the words
+ * haven't changed.
+ */
+export const cardMemo = (Card) => memo(Card, (prev, next) => replaceEqualDeep(prev, next) === prev);
 
 /** 24px duotone pictogram. Decorative unless it has a `label`. */
 export function Pictogram({ name, size = 20, label }) {
