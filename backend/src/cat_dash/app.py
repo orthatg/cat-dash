@@ -398,17 +398,21 @@ def create_app(
 
     @app.middleware("http")
     async def revalidate_dashboard(request: Request, call_next):
-        # Dashboard files change without a build step: make browsers re-check them
-        # (cheap 304s via ETag) instead of reusing a stale copy.
+        # Make browsers re-check dashboard files (cheap 304s via ETag) so a rebuild shows up
+        # on the next reload instead of a stale index.html.
         response = await call_next(request)
         if not request.url.path.startswith("/api/"):
             response.headers.setdefault("Cache-Control", "no-cache")
         return response
 
-    # The dashboard (static files, no build step). Mounted last so /api/* wins.
+    # The built dashboard (frontend/dist). Mounted last so /api/* wins.
     if settings.frontend_dir.is_dir():
         app.mount("/", StaticFiles(directory=settings.frontend_dir, html=True), name="frontend")
     else:
-        _LOGGER.warning("Dashboard folder not found: %s", settings.frontend_dir)
+        _LOGGER.warning(
+            "Dashboard not built: %s is missing. Run `npm install && npm run build` in frontend/, "
+            "or use the Vite dev server (`npm run dev`, port 5173).",
+            settings.frontend_dir,
+        )
 
     return app

@@ -1,0 +1,19 @@
+{
+  // Type-checking only (no emit). Files opt in with `// @ts-check` at the top; JSDoc carries
+  // the types until the planned TypeScript conversion.
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "types": ["vite/client"]
+  },
+  "include": ["js", "demo", "src", "*.js"],
+  "exclude": ["node_modules", "dist"]
+}

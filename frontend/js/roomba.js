@@ -2,7 +2,7 @@
 // one local connection and answers slowly, so this is NOT on the SSE stream: fetch on load,
 // refresh gently while the tab is visible, and report every change through `onChange`.
 
-import { api } from "./api.js";
+import { api } from "./source.js";
 
 const REFRESH_MS = 60_000;
 

@@ -1,4 +1,4 @@
-import { api, subscribe } from "./api.js";
+import { api, subscribe } from "./source.js";
 import { collectProblems, renderAttention } from "./attention.js";
 import { chartCard, columnChart, lineChart } from "./charts.js";
 import { errorsBanner, h } from "./dom.js";
