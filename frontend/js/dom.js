@@ -1,4 +1,5 @@
-// DOM helpers + pictograms. Device and cat names are data: always set via textContent.
+// The DOM helper the charts use, and the pictogram shapes (drawn by <Pictogram> in src/ui.jsx).
+// Device and cat names are data: always set via textContent.
 
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
@@ -15,10 +16,8 @@ export function h(tag, attrs = {}, ...children) {
   return el;
 }
 
-const SVG_NS = "http://www.w3.org/2000/svg";
-
 // 24px duotone pictograms: a 1.8px outline in currentColor over a light fill of the same color.
-const ICONS = {
+export const ICONS = {
   cat: '<path fill="currentColor" fill-opacity=".16" d="M4.8 10V4.6l3.7 2.5a8.4 8.4 0 0 1 7 0l3.7-2.5V10c.9 1.2 1.4 2.6 1.4 4.1 0 3.7-3.6 6.4-8.6 6.4s-8.6-2.7-8.6-6.4c0-1.5.5-2.9 1.4-4.1Z"/><path d="M9 13.2h.01M15 13.2h.01" stroke-width="2.6"/><path d="M10.7 16.3c.4.4.8.6 1.3.6s.9-.2 1.3-.6"/>',
   paw: '<path fill="currentColor" fill-opacity=".16" d="M8.4 17.6c0-2.7 1.8-5.2 3.6-5.2s3.6 2.5 3.6 5.2c0 1.5-1.2 2.1-2.4 1.7-.8-.3-1.6-.3-2.4 0-1.2.4-2.4-.2-2.4-1.7Z"/><circle cx="6.6" cy="10" r="1.7"/><circle cx="10.2" cy="6.6" r="1.7"/><circle cx="14.2" cy="6.6" r="1.7"/><circle cx="17.6" cy="10" r="1.7"/>',
   drawer: '<rect fill="currentColor" fill-opacity=".16" x="3.5" y="8" width="17" height="11.5" rx="1.5"/><path d="M5.5 8V5.5h13V8M3.5 12.5h17M10 16h4"/>',
@@ -46,46 +45,3 @@ const ICONS = {
   help: '<circle fill="currentColor" fill-opacity=".16" cx="12" cy="12" r="8.5"/><path d="M9.8 9.7a2.3 2.3 0 0 1 4.4.8c0 1.5-2.2 1.7-2.2 3.2M12 16.7h.01" stroke-width="2"/>',
   wifi: '<path d="M3.5 9.5a12.5 12.5 0 0 1 17 0M6.5 13a8 8 0 0 1 11 0M9.5 16.4a3.5 3.5 0 0 1 5 0"/><path d="M12 19.7h.01" stroke-width="2.6"/>',
 };
-
-export function pictogram(name, { size = 20, label } = {}) {
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("width", size);
-  svg.setAttribute("height", size);
-  svg.setAttribute("class", `picto picto-${name}`);
-  svg.setAttribute("fill", "none");
-  svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", "1.8");
-  svg.setAttribute("stroke-linecap", "round");
-  svg.setAttribute("stroke-linejoin", "round");
-  if (label) {
-    svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", label);
-  } else {
-    svg.setAttribute("aria-hidden", "true");
-  }
-  svg.innerHTML = ICONS[name] || ""; // static, trusted markup only
-  return svg;
-}
-
-/** One line per message from readErrors; hidden when there are none. */
-export function errorsBanner(container, messages) {
-  container.hidden = messages.length === 0;
-  container.replaceChildren(...messages.map((message) =>
-    h("p", {}, pictogram("alert", { size: 16 }), h("span", { text: message }))));
-}
-
-// Cat portraits live in assets/cats/<name>.jpg (lower-case). Missing file -> colored disc.
-// `size` is the whole circle; `image` is the picture inside it. Growing the circle twice as
-// fast as the picture leaves a white margin, so the drawing sits inside the ring.
-export function catAvatar(name, color, { size = 32, image = size } = {}) {
-  const wrap = h("span", { class: "avatar", "aria-hidden": "true" });
-  wrap.style.setProperty("--ring", color || "var(--ink-3)");
-  wrap.style.width = wrap.style.height = `${size}px`;
-  if (!name) return wrap;
-  const img = h("img", { src: `assets/cats/${encodeURIComponent(name.toLowerCase())}.jpg`, alt: "", loading: "lazy", decoding: "async" });
-  img.style.width = img.style.height = `${image}px`;
-  img.addEventListener("error", () => { img.remove(); wrap.classList.add("no-photo"); }, { once: true });
-  wrap.append(img);
-  return wrap;
-}

@@ -9,48 +9,9 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&amp;family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&amp;display=swap" />
     <link rel="stylesheet" href="styles.css" />
-    <script type="module" src="/js/entry.js"></script>
+    <script type="module" src="/src/main.jsx"></script>
   </head>
   <body>
-    <div class="viz-root">
-      <header class="bar">
-        <h1>Cat Dash</h1>
-        <span id="today" class="today">—</span>
-        <span id="updated" class="today updated" hidden></span>
-        <span id="live" class="live" data-state="connecting" role="status">
-          <span class="live-dot" aria-hidden="true"></span><span class="live-text">Connecting</span>
-        </span>
-      </header>
-
-      <section id="attention" class="attention" data-level="ok" aria-label="What needs you" aria-live="polite">
-        <div class="calm"><p>Checking the devices…</p></div>
-      </section>
-
-      <div id="errors" class="errors" hidden></div>
-
-      <main>
-        <div id="hero" class="hero" aria-label="Litter box and cleaning"><p class="muted">Loading…</p></div>
-        <div id="cats" class="cats" aria-label="Cats"></div>
-
-        <details id="more" class="more">
-          <summary>
-            <span class="more-label">History</span>
-            <span id="more-summary" class="facts"></span>
-          </summary>
-          <div class="more-bar">
-            <span class="more-bar-label" id="range-label">Last</span>
-            <span class="range" role="radiogroup" aria-labelledby="range-label">
-              <button type="button" role="radio" data-days="7" aria-checked="false">7d</button>
-              <button type="button" role="radio" data-days="30" aria-checked="true">30d</button>
-              <button type="button" role="radio" data-days="90" aria-checked="false">90d</button>
-            </span>
-          </div>
-          <div id="insight-tiles" class="insight-grid"></div>
-          <div id="more-charts" class="charts"></div>
-        </details>
-      </main>
-
-      <div id="tooltip" class="tooltip" role="tooltip" hidden></div>
-    </div>
+    <div id="root"></div>
   </body>
 </html>

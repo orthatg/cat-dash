@@ -18,7 +18,9 @@ the litter box and the automatic feeder.
 ## Layout
 
 - `backend/`: Python service (see [backend/README.md](backend/README.md))
-- `frontend/`: the dashboard, a Vite project ([ADR 1](docs/adr/0001-frontend-build-step.md)).
+- `frontend/`: the dashboard, React on Vite ([ADR 1](docs/adr/0001-frontend-build-step.md)).
+  `js/readouts.js` decides what every card says; `src/useDashboard.js` keeps the data current;
+  `src/data/` is where data comes from (live backend, or the demo model in `demo/`).
   `npm run dev` serves it on :5173 with `/api` proxied to the backend; `npm run build` writes
   `frontend/dist`, which the backend serves at `/`. `npm run check` type-checks and tests.
   The demo (`/demo.html`) needs no backend.
