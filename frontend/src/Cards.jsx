@@ -310,12 +310,13 @@ export const CatCard = cardMemo(function CatCard({ cat, color }) {
 
 // ---------- pattern tiles (inside History) ----------
 
-/** One cat's mini chart. `options(color)` gives columnChart its options beyond the data. */
+/** One cat's mini chart. `options` gives columnChart its options beyond the data. */
 function Insight({ name, color, headline, sub, chart, options }) {
-  // Redraw only when the data or color changes, not on every render.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+  // Redraw only when the data or color changes, not on every render: `options` is a new
+  // object each render, and `name` changes only with `chart`.
   const draw = useCallback(
     (el) => columnChart(el, { ...chart, series: [{ name, color, values: chart.values }], ...options }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [chart, color],
   );
   return (

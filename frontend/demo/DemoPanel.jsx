@@ -119,7 +119,7 @@ export function DemoPanel({ open, onClose, gearRef }) {
     store.set(path, value);
     refreshSoon();
   };
-  const useScenario = (id) => {
+  const pickScenario = (id) => {
     store.useScenario(id);
     refreshSoon();
   };
@@ -156,7 +156,7 @@ export function DemoPanel({ open, onClose, gearRef }) {
     <div ref={panelRef} className="demo-panel" id="demo-panel" role="dialog" aria-label="Demo data" hidden={!open}>
       <div className="demo-head">
         <p className="demo-title">Demo data</p>
-        <button type="button" className="demo-link" onClick={() => useScenario("all-clear")}>
+        <button type="button" className="demo-link" onClick={() => pickScenario("all-clear")}>
           Reset
         </button>
         <button type="button" className="demo-close" aria-label="Close" onClick={onClose}>
@@ -171,7 +171,7 @@ export function DemoPanel({ open, onClose, gearRef }) {
             type="button"
             className="demo-chip"
             aria-pressed={sc.id === active}
-            onClick={() => useScenario(sc.id)}
+            onClick={() => pickScenario(sc.id)}
           >
             {sc.label}
           </button>
