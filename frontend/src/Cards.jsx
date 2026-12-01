@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import { columnChart } from "../js/charts.js";
 import { number } from "../js/format.js";
-import { CatAvatar, ImperativeChart, Pictogram, Ring } from "./ui.jsx";
+import { CatAvatar, ImperativeChart, Pictogram, Ring, cardMemo } from "./ui.jsx";
 
 function CardHead({ icon, label }) {
   return (
@@ -34,7 +34,7 @@ function Alert({ p, catColors }) {
 }
 
 /** `readout` from readAttention. */
-export function AttentionBar({ readout, catColors }) {
+export const AttentionBar = cardMemo(function AttentionBar({ readout, catColors }) {
   return (
     <section className="attention" data-level={readout.level} aria-label="What needs you" aria-live="polite">
       {readout.items.length === 0 && (
@@ -46,21 +46,21 @@ export function AttentionBar({ readout, catColors }) {
       {readout.items.map((p) => <Alert key={`${p.source}-${p.title}`} p={p} catColors={catColors} />)}
     </section>
   );
-}
+});
 
 /** One line per message from readErrors. */
-export function ErrorsBanner({ messages }) {
+export const ErrorsBanner = cardMemo(function ErrorsBanner({ messages }) {
   return (
     <div className="errors" hidden={messages.length === 0}>
       {messages.map((m) => <p key={m}><Pictogram name="alert" size={16} /><span>{m}</span></p>)}
     </div>
   );
-}
+});
 
 // ---------- waste drawer ----------
 
 /** `d` from readDrawer. */
-export function DrawerCard({ d }) {
+export const DrawerCard = cardMemo(function DrawerCard({ d }) {
   return (
     <section className="card card-drawer" data-level={d.level} aria-label="Waste drawer">
       <CardHead icon="drawer" label="Waste drawer" />
@@ -78,7 +78,7 @@ export function DrawerCard({ d }) {
       </div>
     </section>
   );
-}
+});
 
 // ---------- litter ----------
 
@@ -100,7 +100,7 @@ function grainPath(top) {
 }
 
 /** `l` from readLitter. */
-export function LitterCard({ l }) {
+export const LitterCard = cardMemo(function LitterCard({ l }) {
   const top = sandTop(l.fill);
   const named = l.tubLabel != null;
   return (
@@ -121,7 +121,7 @@ export function LitterCard({ l }) {
       </div>
     </section>
   );
-}
+});
 
 // ---------- cleaning: litter box + Roomba ----------
 
@@ -151,7 +151,7 @@ function BoxPic({ cat, catColors }) {
 }
 
 /** `c` from readCleaning. */
-export function CleaningCard({ c, catColors }) {
+export const CleaningCard = cardMemo(function CleaningCard({ c, catColors }) {
   return (
     <section className="card card-cleaning" aria-label="Cleaning">
       <CardHead icon="sparkle" label="Cleaning" />
@@ -159,7 +159,7 @@ export function CleaningCard({ c, catColors }) {
       <CleanRow row={c.roomba} pic={<span className="row-pic"><Pictogram name="robot" size={36} /></span>} />
     </section>
   );
-}
+});
 
 // ---------- cats ----------
 
@@ -200,7 +200,7 @@ function CatArt({ name, color }) {
 }
 
 /** `cat` from readCats; `color` is the cat's identity color. */
-export function CatCard({ cat, color }) {
+export const CatCard = cardMemo(function CatCard({ cat, color }) {
   return (
     <section className="card card-cat" aria-label={cat.name}>
       <span className="cat-badge" aria-hidden="true"><Pictogram name="bowl" size={20} /></span>
@@ -221,7 +221,7 @@ export function CatCard({ cat, color }) {
       </div>
     </section>
   );
-}
+});
 
 // ---------- pattern tiles (inside History) ----------
 
@@ -243,7 +243,7 @@ function Insight({ name, color, headline, sub, chart, options }) {
 }
 
 /** `gaps` from readGaps. */
-export function GapsTile({ gaps, catColors }) {
+export const GapsTile = cardMemo(function GapsTile({ gaps, catColors }) {
   return (
     <article className="card tile-insight">
       <h2 className="tile-title"><Pictogram name="clock" /><span>Between litter visits</span></h2>
@@ -256,10 +256,10 @@ export function GapsTile({ gaps, catColors }) {
       )) : <p className="muted">Not enough visits yet.</p>}
     </article>
   );
-}
+});
 
 /** `meals` from readMeals. */
-export function MealsTile({ meals, catColors }) {
+export const MealsTile = cardMemo(function MealsTile({ meals, catColors }) {
   return (
     <article className="card tile-insight">
       <h2 className="tile-title">
@@ -277,4 +277,4 @@ export function MealsTile({ meals, catColors }) {
       )) : <p className="muted">Not enough overlap yet.</p>}
     </article>
   );
-}
+});
