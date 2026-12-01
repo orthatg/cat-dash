@@ -1,10 +1,12 @@
 import { api, subscribe } from "./source.js";
-import { collectProblems, renderAttention } from "./attention.js";
 import { chartCard, columnChart, lineChart } from "./charts.js";
 import { errorsBanner, h } from "./dom.js";
-import { clock, dayPart, longDateTime, number, parseDay, shortDay } from "./format.js";
+import { dayPart, longDateTime, number, parseDay, shortDay } from "./format.js";
+import {
+  readAttention, readCats, readCleaning, readDrawer, readErrors, readGaps, readLitter, readMeals, readPatterns, readUpdated,
+} from "./readouts.js";
 import { watchRoomba } from "./roomba.js";
-import { catCard, cleaningCard, drawerCard, gapsTile, hours, litterCard, mealsTile } from "./tiles.js";
+import { catCard, cleaningCard, drawerCard, gapsTile, litterCard, mealsTile, renderAttention } from "./tiles.js";
 
 // Identity colors (fixed slot per entity, never by rank). A cat keeps the same color in
 // both sections; a feeder takes its cat's color when it serves one cat.
@@ -74,45 +76,26 @@ function assignColors(feederVisits, litterCats) {
 
 // ---------- cards (live) ----------
 
-// Feeder problem codes that mean food can't come out (a device-error message counts too).
-const BLOCKING = ["dispenser_blocked", "rotor_stuck", "lid_blocked", "stopped_working"];
-const isBlocked = (feeder) =>
-  (feeder.problems || []).some((p) => BLOCKING.includes(p) || String(p).startsWith("device_error"));
-
 function renderCards() {
   const status = state.status;
   if (!status) return;
-  errorsBanner($("errors"), status);
-  renderAttention($("attention"),
-    collectProblems({ status, roomba: state.roomba?.data, feederCats: state.feederCats }), status, state.catColors);
+  const now = Date.now();
+  errorsBanner($("errors"), readErrors(status));
+  const attention = readAttention({ status, roomba: state.roomba?.data, feederCats: state.feederCats }, now);
+  renderAttention($("attention"), attention, state.catColors);
+  const base = document.title.replace(/^\(\d+\) /, "") || "Cat Dash"; // keeps the page's own title
+  document.title = attention.items.length ? `(${attention.items.length}) ${base}` : base;
   const boxes = status.litter_boxes.slice().sort(byName);
   const feeders = status.feeders.slice().sort(byName);
   $("hero").replaceChildren(
-    ...(boxes.length ? boxes.flatMap((box) => [drawerCard(box), litterCard(box)]) : [emptyNote("No litter box connected.")]),
-    cleaningCard(boxes[0] || null, state.roomba, state.catColors));
-  $("cats").replaceChildren(...catCards(boxes, feeders));
-}
-
-/** One card per cat: cats seen at a feeder first (in feeder order), then litter-only cats. */
-function catCards(boxes, feeders) {
-  const cards = [];
-  const seen = new Set();
-  const stats = (cat) => state.catStats[cat] || {};
-  for (const feeder of feeders) {
-    const cats = state.feederCats[feeder.device_id] || [];
-    for (const cat of cats) {
-      seen.add(cat);
-      const eatMin = cats.length === 1 && feeder.today_eat_seconds != null ? feeder.today_eat_seconds / 60 : null;
-      cards.push(catCard({ name: cat, color: state.catColors[cat], feeder, blocked: isBlocked(feeder),
-        stats: { ...stats(cat), eatMin } }));
-    }
-  }
-  for (const cat of boxes.flatMap((b) => (b.cats || []).map((c) => c.name)).sort()) {
-    if (seen.has(cat)) continue;
-    seen.add(cat);
-    cards.push(catCard({ name: cat, color: state.catColors[cat], feeder: null, blocked: false, stats: { ...stats(cat), eatMin: null } }));
-  }
-  return cards.length ? cards : [emptyNote("Loading the cats…")];
+    ...(boxes.length
+      ? boxes.flatMap((box) => [drawerCard(readDrawer(box, now)), litterCard(readLitter(box))])
+      : [emptyNote("No litter box connected.")]),
+    cleaningCard(readCleaning(boxes[0] || null, state.roomba, now), state.catColors));
+  const cats = readCats({ boxes, feeders, feederCats: state.feederCats, catStats: state.catStats });
+  $("cats").replaceChildren(...(cats.length
+    ? cats.map((cat) => catCard(cat, state.catColors[cat.name]))
+    : [emptyNote("Loading the cats…")]));
 }
 
 /** Today and each cat's usual day (mean of the other days in range) for the cat cards. */
@@ -244,10 +227,11 @@ async function loadHistory() {
       domain: [new Date(Date.now() - days * 86_400_000), new Date()],
     };
     $("insight-tiles").replaceChildren(
-      gapsTile(data.insights.cats, state.catColors),
-      mealsTile(data.insights.cats, state.catColors),
+      gapsTile(readGaps(data.insights.cats), state.catColors),
+      mealsTile(readMeals(data.insights.cats), state.catColors),
     );
-    renderPatterns(data, days);
+    $("more-summary").replaceChildren(...readPatterns(data, days).map((fact) =>
+      h("span", { class: "fact" }, fact.map((part) => (part.strong ? h("strong", { text: part.text }) : part.text)))));
     replaceCharts($("more-charts"), [
       ...data.litter.flatMap((entry) => litterCharts(entry, ctx, data.litter.length > 1)),
       ...(data.feeds.length ? foodCharts(data.feeds, ctx) : []),
@@ -262,33 +246,6 @@ async function loadHistory() {
 function replaceCharts(container, cards) {
   for (const old of container.children) old.dispose?.();
   container.replaceChildren(...cards);
-}
-
-// ---------- History: pattern figures in its header, the full charts when opened ----------
-
-function renderPatterns({ litter, insights }, days) {
-  const bits = [];
-  const strong = (text) => h("strong", { text });
-  for (const { daily, drawer } of litter) {
-    const cycles = daily.reduce((a, d) => a + d.clean_cycles, 0) / days;
-    bits.push([strong(number(cycles, cycles < 10 ? 1 : 0)), " cleans a day"]);
-    if (drawer.average_days_between_empties) {
-      bits.push(["Drawer emptied every ", strong(`${number(drawer.average_days_between_empties, 1)} days`)]);
-    }
-  }
-  const gaps = (insights?.cats || []).filter((c) => c.litter_gaps);
-  if (gaps.length) {
-    bits.push(gaps.flatMap((c, i) => [i ? ", " : "", `${c.name} visits every `, strong(hours(c.litter_gaps.median_hours))]));
-  }
-  const ratios = (insights?.cats || []).map((c) => {
-    const w = c.meal_timing?.after_meal.find((a) => a.within_minutes === 15);
-    return w && w.chance ? w.share / w.chance : null;
-  }).filter((r) => r != null);
-  if (ratios.length && ratios.every((r) => r >= 1.5)) {
-    const avg = ratios.reduce((a, b) => a + b, 0) / ratios.length;
-    bits.push([ratios.length > 1 ? "Both " : "", strong(`~${number(avg)}×`), " likelier to use the box after eating"]);
-  }
-  $("more-summary").replaceChildren(...bits.map((parts) => h("span", { class: "fact" }, parts)));
 }
 
 // ---------- litter box charts ----------
@@ -498,16 +455,13 @@ function renderToday() {
   $("today").textContent = new Date().toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
 }
 
-/** When the devices last reported: the newest update time in the status. */
 function renderUpdated() {
-  const stamps = [...(state.status?.litter_boxes || []), ...(state.status?.feeders || [])]
-    .map((d) => Date.parse(d.updated_at)).filter(Number.isFinite);
+  const updated = readUpdated(state.status);
   const el = $("updated");
-  if (!stamps.length) { el.hidden = true; return; }
-  const newest = Math.max(...stamps);
-  el.hidden = false;
-  el.textContent = `Updated ${clock(newest)}`;
-  el.dataset.stale = String(Date.now() - newest > 30 * 60_000);
+  el.hidden = !updated;
+  if (!updated) return;
+  el.textContent = updated.text;
+  el.dataset.stale = String(updated.stale);
 }
 
 setupRange();

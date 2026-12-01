@@ -19,6 +19,8 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Read-outs word times in local time: pin it so tests don't depend on the machine.
+    env: { TZ: "America/Los_Angeles" },
     include: ["**/*.test.{js,jsx}"],
     exclude: ["node_modules/**", "dist/**"],
     passWithNoTests: true,

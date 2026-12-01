@@ -1,14 +1,12 @@
 // The dashboard's cards: waste drawer (ring), litter (good / needs refill), cleaning (litter box +
-// Roomba), one card per cat (portrait + two rings), and the pattern charts inside History.
+// Roomba), one card per cat (portrait + two rings), the pattern charts inside History, and the
+// attention bar. Drawing only: what each card says comes from readouts.js.
 
-import { agoText, cycleState, drawerLevel, faultName, lastCleanText, litterLevel } from "./attention.js";
 import { columnChart } from "./charts.js";
 import { catAvatar, h, pictogram } from "./dom.js";
-import { clock, dayClock, number, shortIn, toDate } from "./format.js";
-import { roombaState } from "./roomba.js";
+import { number } from "./format.js";
 
 const SVG = "http://www.w3.org/2000/svg";
-const MIN = 60_000;
 
 function svg(tag, attrs = {}, ...children) {
   const el = document.createElementNS(SVG, tag);
@@ -56,62 +54,46 @@ function ring({ size, r, width, p, cls, label, mark }) {
     notch);
 }
 
+// ---------- attention bar ----------
+
+const TAG = { critical: "Now", warning: "Soon" };
+
+/** `readout` from readAttention. */
+export function renderAttention(container, readout, catColors = {}) {
+  container.dataset.level = readout.level;
+  if (!readout.items.length) {
+    container.replaceChildren(h("div", { class: "calm" }, pictogram("check", { size: 28 }),
+      h("p", {}, h("strong", { text: "All clear. " }), h("span", { text: readout.calm }))));
+    return;
+  }
+  container.replaceChildren(...readout.items.map((p) =>
+    h("div", { class: "alert", "data-level": p.level, role: p.level === "critical" ? "alert" : "status" },
+      p.cat
+        ? catAvatar(p.cat, catColors[p.cat], { size: 60, image: 54 })
+        : h("span", { class: "alert-icon" }, pictogram(p.icon, { size: 30 })),
+      h("div", { class: "alert-body" },
+        h("p", { class: "alert-title" }, h("span", { text: p.title }), h("span", { class: "alert-tag", text: TAG[p.level] || "" })),
+        p.hint ? h("p", { class: "alert-hint", text: p.hint }) : null))));
+}
+
 // ---------- waste drawer ----------
 
-export function drawerCard(box, now = Date.now()) {
-  const pct = Math.max(0, box.waste_drawer_percent ?? 0);
-  const usual = box.drawer_usual_empty_percent;
-  const level = drawerLevel(box, now); // ok | due | full
-  const due = toDate(box.drawer_needs_emptying_at);
-  const full = toDate(box.drawer_full_at);
-  const kicker = level === "full" ? "Drawer is full" : level === "due" ? `Usually emptied at ${number(usual)}%` : due ? "Empty by" : "Waste drawer";
-  const when = level === "full" ? "Empty it now" : level === "due" ? "Empty it today" : due ? dayClock(due) : `${number(pct)}% full`;
-  const sub = level === "full" ? "The box has stopped cleaning"
-    : [full && level !== "full" ? `Full ${dayClock(full).replace(/^(Today|Tomorrow|Yesterday) /, (w) => w.toLowerCase())}` : null,
-      box.drawer_fill_rate_per_day ? `fills ~${number(box.drawer_fill_rate_per_day)}% a day` : null].filter(Boolean).join(" · ");
-  return h("section", { class: "card card-drawer", "data-level": level, "aria-label": "Waste drawer" },
+/** `d` from readDrawer. */
+export function drawerCard(d) {
+  return h("section", { class: "card card-drawer", "data-level": d.level, "aria-label": "Waste drawer" },
     cardHead("drawer", "Waste drawer"),
     h("div", { class: "dial" },
-      ring({ size: 200, r: 84, width: 16, p: pct / 100, cls: "ring-drawer", mark: usual ? usual / 100 : null,
-        label: `Waste drawer ${number(pct)}% full${usual ? `; usually emptied at ${number(usual)}%` : ""}` }),
+      ring({ size: 200, r: 84, width: 16, p: d.p, cls: "ring-drawer", mark: d.mark, label: d.ringLabel }),
       h("div", { class: "dial-read" },
-        h("p", { class: "dial-num" }, h("span", { text: number(pct) }), h("span", { class: "dial-unit", text: "%" })),
+        h("p", { class: "dial-num" }, h("span", { text: number(d.percent) }), h("span", { class: "dial-unit", text: "%" })),
         h("p", { class: "dial-dir" }, pictogram("arrowUp", { size: 14 }), h("span", { text: "filling" })))),
     h("div", { class: "card-read" },
-      h("p", { class: "card-kicker" }, pictogram("calendar", { size: 16 }), h("span", { text: kicker })),
-      h("p", { class: "card-value", text: when }),
-      sub ? h("p", { class: "card-sub", text: sub }) : null));
+      h("p", { class: "card-kicker" }, pictogram("calendar", { size: 16 }), h("span", { text: d.kicker })),
+      h("p", { class: "card-value", text: d.when }),
+      d.sub ? h("p", { class: "card-sub", text: d.sub }) : null));
 }
 
 // ---------- litter ----------
-
-export function litterCard(box) {
-  const level = litterLevel(box); // good | refill | empty
-  const low = level !== "good";
-  const word = level === "empty" ? "Empty" : low ? "Needs refill" : "Good";
-  const hopper = hopperState(box);
-  // How full to draw the tub: the robot's own low reading wins; otherwise the hopper estimate.
-  const fill = low ? 0.3 : hopper ? hopper.p : 1;
-  const top = sandTop(fill);
-  const sub = level === "empty" ? "Refill the box" : low ? "Top it up, or check the hopper" : hopper ? hopper.text : "The level sensor reads optimal";
-  // With an estimate, the ring around the tub carries the label; the drawing just echoes it.
-  const named = low || !hopper;
-  const tub = svg("svg", { class: "tub", viewBox: "0 0 150 120", role: named ? "img" : null,
-    "aria-label": named ? (low ? "Litter is low and needs a refill" : "Litter level is good") : null, "aria-hidden": named ? null : "true" },
-    svg("rect", { class: "tub-rim", x: 6, y: 20, width: 138, height: 8, rx: 4 }),
-    svg("path", { class: "tub-body", d: "M16 28h118l-12 78a10 10 0 0 1-10 8H38a10 10 0 0 1-10-8L16 28Z" }),
-    top == null ? null : svg("path", { class: "tub-sand", d: sandPath(top) }),
-    top == null || low ? null : svg("path", { class: "tub-grain",
-      d: [54, 70, 86, 101].filter((y) => y > top + 8).map((y) => { const [l, r] = sandEdges(y); return `M${(l + 11).toFixed(1)} ${y}H${(r - 11).toFixed(1)}`; }).join("") }));
-  return h("section", { class: "card card-litter", "data-level": level, "data-hopper": hopper?.level, "aria-label": "Litter" },
-    cardHead("litter", "Litter"),
-    h("div", { class: "tub-disc" }, tub, hopper
-      ? ring({ size: 220, r: 105, width: 10, p: hopper.p, cls: "ring-hopper", label: hopper.label })
-      : null),
-    h("div", { class: "card-read" },
-      h("p", { class: "card-value" }, pictogram(low ? "alert" : "check", { size: 24 }), h("span", { text: word })),
-      h("p", { class: "card-sub", text: sub, title: hopper?.why })));
-}
 
 // The tub's inside runs from y=40 (full) down to its rounded bottom at y=114; the walls
 // slope in from x 19..131 at the top to 29..121 at y=106.
@@ -126,115 +108,53 @@ function sandPath(y) {
   return `M${l.toFixed(1)} ${y.toFixed(1)}H${r.toFixed(1)}L121 106a10 10 0 0 1-10 8H39a10 10 0 0 1-10-8Z`;
 }
 
-/** The hopper has no sensor: the backend estimates it from "Litter Dispensed" activity,
- *  assuming it's refilled whenever the drawer is emptied. Shown as a ring around the tub. */
-function hopperState(box) {
-  const pct = box.hopper_percent;
-  if (pct == null) return null;
-  const empty = !!box.hopper_empty;
-  const out = toDate(box.hopper_empty_at);
-  const level = empty ? "empty" : pct <= 25 ? "low" : "ok";
-  const text = empty ? "Hopper is likely out: refill it"
-    : `Hopper ~${number(pct)}%${out ? ` · lasts to ${dayClock(out).replace(/^(Today|Tomorrow) /, (w) => w.toLowerCase())}` : ""}`;
-  const since = box.hopper_dispenses_since_refill;
-  const cap = box.hopper_capacity_dispenses;
-  const why = `Estimate: the hopper has no sensor. Assumes it was refilled when the drawer was last emptied${
-    box.hopper_refilled_at ? ` (${dayClock(toDate(box.hopper_refilled_at))})` : ""}; ${since ?? 0} of about ${number(cap)} dispenses used since.`;
-  return { p: empty ? 0 : pct / 100, level, text, why,
-    label: empty ? "Litter hopper is likely empty (estimate)" : `Litter hopper about ${number(pct)}% full (estimate)` };
+/** `l` from readLitter. */
+export function litterCard(l) {
+  const top = sandTop(l.fill);
+  const named = l.tubLabel != null;
+  const tub = svg("svg", { class: "tub", viewBox: "0 0 150 120", role: named ? "img" : null,
+    "aria-label": l.tubLabel, "aria-hidden": named ? null : "true" },
+    svg("rect", { class: "tub-rim", x: 6, y: 20, width: 138, height: 8, rx: 4 }),
+    svg("path", { class: "tub-body", d: "M16 28h118l-12 78a10 10 0 0 1-10 8H38a10 10 0 0 1-10-8L16 28Z" }),
+    top == null ? null : svg("path", { class: "tub-sand", d: sandPath(top) }),
+    top == null || l.low ? null : svg("path", { class: "tub-grain",
+      d: [54, 70, 86, 101].filter((y) => y > top + 8).map((y) => { const [a, b] = sandEdges(y); return `M${(a + 11).toFixed(1)} ${y}H${(b - 11).toFixed(1)}`; }).join("") }));
+  return h("section", { class: "card card-litter", "data-level": l.level, "data-hopper": l.hopper?.level, "aria-label": "Litter" },
+    cardHead("litter", "Litter"),
+    h("div", { class: "tub-disc" }, tub, l.hopper
+      ? ring({ size: 220, r: 105, width: 10, p: l.hopper.p, cls: "ring-hopper", label: l.hopper.label })
+      : null),
+    h("div", { class: "card-read" },
+      h("p", { class: "card-value" }, pictogram(l.low ? "alert" : "check", { size: 24 }), h("span", { text: l.word })),
+      h("p", { class: "card-sub", text: l.sub, title: l.hopper?.why })));
 }
 
 // ---------- cleaning: litter box + Roomba ----------
-
-/** "57 min ago" stays on one line, so a narrow card wraps before it, not inside it. */
-const keep = (text) => text.replace(/ /g, "\u00a0");
 
 function badge(kind) {
   const icon = { ok: "check", critical: "x", info: "clock", warning: "alert" }[kind] || "clock";
   return h("span", { class: "badge", "data-kind": kind }, pictogram(icon, { size: 14 }));
 }
 
-function boxRow(box, catColors, now) {
-  const cycle = cycleState(box, now);
-  const drawer = drawerLevel(box, now);
-  const cat = box.last_cat;
-  const visited = cycle.sinceVisit != null ? `${cat || "A cat"} visited ${agoText(cycle.sinceVisit)}` : null;
-  const code = box.status_code;
-  const fault = faultName(code);
-  // Whenever it isn't cleaning as it should, say when it last did.
-  const stuck = (...why) => {
-    const last = lastCleanText(box, now);
-    const parts = why.filter(Boolean);
-    return parts.length ? [...parts, last[0].toLowerCase() + last.slice(1)].join(" · ") : last;
-  };
-  let title, sub, kind;
-  if (box.online === false || code === "OFFLINE") [title, sub, kind] = ["Offline", stuck(), "critical"];
-  else if (box.powered_on === false || code === "OFF") [title, sub, kind] = ["Switched off", stuck(), "critical"];
-  else if (fault) [title, sub, kind] = ["Not cleaning", stuck(fault, visited), "critical"];
-  else if (drawer === "full") [title, sub, kind] = ["Not cleaning", stuck("Waiting for the drawer", visited), "critical"];
-  else if (cycle.kind === "running") [title, sub, kind] = ["Cleaning now", visited, "info"];
-  else if (cycle.kind === "waiting") [title, sub, kind] = [cycle.minutesLeft ? `Cleans in ${cycle.minutesLeft} min` : "Cleaning soon", visited, "info"];
-  else if (cycle.kind === "overdue") [title, sub, kind] = ["Clean didn't run", stuck(visited), "critical"];
-  else if (cycle.sinceClean != null) [title, sub, kind] = [`Cleaned ${keep(agoText(cycle.sinceClean))}`, cat ? `After ${cat}'s visit` : visited, "ok"];
-  else [title, sub, kind] = ["No clean yet", null, "info"];
-  if (box.sleeping) sub = [sub, "sleep mode"].filter(Boolean).join(" · ");
-  const pic = cat
-    ? catAvatar(cat, catColors[cat], { size: 64, image: 56 })
+function cleanRow(row, pic) {
+  return h("div", { class: "clean-row", "data-kind": row.kind },
+    h("div", { class: "row-pic-wrap" }, pic, badge(row.kind)),
+    h("div", { class: "row-text" },
+      h("p", { class: "row-label", text: row.label }),
+      h("p", { class: "row-title", text: row.title }),
+      row.sub ? h("p", { class: row.short ? "row-sub sub-full" : "row-sub", text: row.sub }) : null,
+      row.short ? h("p", { class: "row-sub sub-short", text: row.short }) : null));
+}
+
+/** `c` from readCleaning. */
+export function cleaningCard(c, catColors) {
+  const boxPic = c.box?.cat
+    ? catAvatar(c.box.cat, catColors[c.box.cat], { size: 64, image: 56 })
     : h("span", { class: "row-pic" }, pictogram("broom", { size: 32 }));
-  return h("div", { class: "clean-row", "data-kind": kind },
-    h("div", { class: "row-pic-wrap" }, pic, badge(kind)),
-    h("div", { class: "row-text" },
-      h("p", { class: "row-label", text: "Litter box" }),
-      h("p", { class: "row-title", text: title }),
-      sub ? h("p", { class: "row-sub", text: sub }) : null));
-}
-
-function roombaRow(rb, now) {
-  const s = rb?.data;
-  let title, sub, short, kind;
-  if (rb?.phase === "unconfigured") [title, sub, kind] = ["Not set up", "Add its address and password to the backend settings", "info"];
-  else if (!s) [title, sub, kind] = rb?.phase === "error" ? ["Can't reach it", "It may be asleep or off Wi-Fi", "warning"] : ["Checking…", null, "info"];
-  else {
-    const st = roombaState(s);
-    const last = toDate(s.last_mission_started_at) || toDate(s.last_command_at);
-    if (s.state === "cleaning") title = "Cleaning now";
-    else if (st.tone === "critical") title = st.word;
-    else title = last ? `Ran ${keep(agoText(Math.round((now - last) / MIN)))}` : "No runs yet";
-    const bits = [];
-    if (last && s.state !== "cleaning") bits.push(sameDay(last, now) ? clock(last) : dayClock(last));
-    if (s.state !== "cleaning" && st.tone !== "critical") bits.push(st.word.toLowerCase());
-    if (s.battery_percent != null) bits.push(`${number(s.battery_percent)}%`);
-    bits.push(s.bin_full ? "bin full" : s.bin_present === false ? "bin missing" : "bin OK");
-    const next = toDate(s.next_scheduled_at);
-    if (next && next > now) bits.push(`next in ${shortIn(next, now)}`);
-    if (rb.failure) bits.push("can't reach it now");
-    sub = bits.join(" · ");
-    // Narrow cards show only what it's doing and the bin.
-    short = [s.state !== "cleaning" && st.tone !== "critical" ? st.word : null,
-      s.bin_full ? "bin full" : s.bin_present === false ? "bin missing" : "bin OK",
-      rb.failure ? "can't reach it now" : null].filter(Boolean).join(" · ");
-    kind = st.tone === "critical" ? "critical" : s.bin_full || s.bin_present === false ? "warning" : s.state === "cleaning" ? "info" : "ok";
-  }
-  const name = s?.name ? `Roomba · ${s.name}` : "Roomba";
-  return h("div", { class: "clean-row", "data-kind": kind },
-    h("div", { class: "row-pic-wrap" }, h("span", { class: "row-pic" }, pictogram("robot", { size: 36 })), badge(kind)),
-    h("div", { class: "row-text" },
-      h("p", { class: "row-label", text: name }),
-      h("p", { class: "row-title", text: title }),
-      sub ? h("p", { class: short ? "row-sub sub-full" : "row-sub", text: sub }) : null,
-      short ? h("p", { class: "row-sub sub-short", text: short }) : null));
-}
-
-function sameDay(a, b) {
-  const x = new Date(a); const y = new Date(b);
-  return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate();
-}
-
-export function cleaningCard(box, roomba, catColors, now = Date.now()) {
   return h("section", { class: "card card-cleaning", "aria-label": "Cleaning" },
     cardHead("sparkle", "Cleaning"),
-    box ? boxRow(box, catColors, now) : null,
-    roombaRow(roomba, now));
+    c.box ? cleanRow(c.box, boxPic) : null,
+    cleanRow(c.roomba, h("span", { class: "row-pic" }, pictogram("robot", { size: 36 }))));
 }
 
 // ---------- cats ----------
@@ -247,27 +167,22 @@ function smallIcon([a, b]) {
 }
 
 /** A ring with the number and unit inside and a one-line caption under it. */
-function statRing({ value, unit, caption, icon, p, label, color }) {
-  const r = ring({ size: 92, r: 38, width: 8, p, cls: "ring-cat", label });
+function statRing(stat, { caption, icon, color }) {
+  const r = ring({ size: 92, r: 38, width: 8, p: stat.p, cls: "ring-cat", label: stat.label });
   r.style.setProperty("--ring", color);
   return h("div", { class: "stat" },
     h("div", { class: "stat-dial" }, r,
-      h("p", { class: "stat-read" }, h("span", { class: "stat-num", text: value }), h("span", { class: "stat-unit", text: unit }))),
+      h("p", { class: "stat-read" }, h("span", { class: "stat-num", text: stat.value }), h("span", { class: "stat-unit", text: stat.unit }))),
     h("p", { class: "stat-cap" }, smallIcon(icon), h("span", { text: caption })));
 }
 
-/**
- * One card per cat. `stats`: { eatMin, usualEatMin, litterToday, usualLitter } (any may be null);
- * `feeder`: the feeder this cat eats at (if any); `blocked`: that feeder can't dispense.
- */
-export function catCard({ name, color, feeder, blocked, stats }) {
-  const ratio = (v, usual) => (v == null ? 0 : usual ? v / usual : v > 0 ? 1 : 0);
+/** `cat` from readCats; `color` is the cat's identity color. */
+export function catCard(cat, color) {
+  const { name } = cat;
   const img = h("img", { class: "cutout", src: `assets/cats/${encodeURIComponent(name.toLowerCase())}-cutout.png`, alt: `Drawing of ${name}`, loading: "lazy" });
   const art = h("div", { class: "cat-art" }, h("span", { class: "cat-halo" }), img);
   img.addEventListener("error", () => art.replaceChildren(catAvatar(name, color, { size: 140, image: 124 })), { once: true });
   art.style.setProperty("--ring", color);
-  const eat = stats.eatMin;
-  const litter = stats.litterToday;
   return h("section", { class: "card card-cat", "aria-label": name },
     h("span", { class: "cat-badge", "aria-hidden": "true" }, pictogram("bowl", { size: 20 })),
     art,
@@ -275,21 +190,13 @@ export function catCard({ name, color, feeder, blocked, stats }) {
       h("div", { class: "cat-top" },
         h("div", {},
           h("h2", { class: "cat-name" }, h("span", { class: "cat-dot", style: `background:${color}` }), h("span", { text: name })),
-          feeder ? h("p", { class: "card-sub", text: `${feeder.name} feeder` }) : null),
-        blocked ? h("p", { class: "chip-warn" }, pictogram("alert", { size: 16 }), h("span", { text: "Feeder blocked" })) : null),
+          cat.feeder ? h("p", { class: "card-sub", text: `${cat.feeder.name} feeder` }) : null),
+        cat.blocked ? h("p", { class: "chip-warn" }, pictogram("alert", { size: 16 }), h("span", { text: "Feeder blocked" })) : null),
       h("div", { class: "stats" },
-        statRing({
-          value: eat == null ? "—" : number(eat), unit: "min", caption: "Eating today", icon: BOWL, color,
-          p: ratio(eat, stats.usualEatMin),
-          label: eat == null ? "No feeder data" : `${number(eat)} minutes eating today${stats.usualEatMin ? `, of about ${number(stats.usualEatMin)} usually` : ""}`,
-        }),
-        statRing({
-          value: litter == null ? "—" : number(litter), unit: litter === 1 ? "visit" : "visits", caption: "Litter today", icon: TUB, color,
-          p: ratio(litter, stats.usualLitter),
-          label: litter == null ? "No litter data" : `${number(litter)} litter box visits today${stats.usualLitter ? `, of about ${number(stats.usualLitter, 1)} usually` : ""}`,
-        })),
-      feeder?.next_feed_at
-        ? h("p", { class: "cat-next" }, pictogram("clock", { size: 18 }), h("span", { text: `Next meal ${clock(feeder.next_feed_at)}` }))
+        statRing(cat.eat, { caption: "Eating today", icon: BOWL, color }),
+        statRing(cat.litter, { caption: "Litter today", icon: TUB, color })),
+      cat.nextMeal
+        ? h("p", { class: "cat-next" }, pictogram("clock", { size: 18 }), h("span", { text: cat.nextMeal }))
         : null));
 }
 
@@ -306,27 +213,16 @@ function insightBlock(cat, color, headline, sub, draw) {
     chart);
 }
 
-function gapLabel(bin) {
-  return bin.to_hours == null ? `${bin.from_hours}h+` : `${bin.from_hours}`;
-}
-
-export function gapsTile(cats, catColors) {
-  const blocks = cats.filter((c) => c.litter_gaps).map((c) => {
-    const g = c.litter_gaps;
-    const total = g.histogram.reduce((a, b) => a + b.count, 0) || 1;
-    const shares = g.histogram.map((b) => (b.count / total) * 100);
-    const color = catColors[c.name];
-    const headline = [h("span", { text: hours(g.median_hours) })];
-    return insightBlock(c.name, color, headline, `usually ${hours(g.p25_hours)}–${hours(g.p75_hours)}`, (el) =>
+/** `gaps` from readGaps. */
+export function gapsTile(gaps, catColors) {
+  const blocks = gaps.map((g) => {
+    const color = catColors[g.name];
+    return insightBlock(g.name, color, [h("span", { text: g.headline })], g.sub, (el) =>
       columnChart(el, {
-        height: 84,
-        line: true,
-        categories: g.histogram.map(gapLabel),
-        labels: g.histogram.map(gapLabel),
-        titles: g.histogram.map((b) => (b.to_hours == null ? `${b.from_hours} h or more` : `${b.from_hours}–${b.to_hours} h apart`)),
-        series: [{ name: c.name, color, values: shares }],
+        ...g.chart, height: 84, line: true,
+        series: [{ name: g.name, color, values: g.chart.values }],
         format: (v) => `${number(v)}%`,
-        ariaLabel: `${c.name}: time between litter box visits`,
+        ariaLabel: `${g.name}: time between litter box visits`,
       }));
   });
   return h("article", { class: "card tile-insight" },
@@ -335,33 +231,18 @@ export function gapsTile(cats, catColors) {
     blocks.length ? blocks : h("p", { class: "muted", text: "Not enough visits yet." }));
 }
 
-export function mealsTile(cats, catColors) {
-  const blocks = cats.filter((c) => c.meal_timing).map((c) => {
-    const m = c.meal_timing;
-    const w15 = m.after_meal.find((a) => a.within_minutes === 15);
-    const ratio = w15 && w15.chance ? w15.share / w15.chance : null;
-    const color = catColors[c.name];
-    const bins = m.offsets.bins;
-    const expected = m.offsets.expected_per_bin || 1;
-    const values = bins.map((b) => b.count / expected);
-    const label = (b) => (b.from_minutes === 0 ? "meal" : `${b.from_minutes > 0 ? "+" : "−"}${Math.abs(b.from_minutes) / 60}h`);
-    const headline = [h("span", { text: ratio ? number(ratio, 1) : "—" }), h("span", { class: "unit", text: "×" })];
-    const sub = w15 ? `${number(w15.share * 100)}% within 15 min of eating · chance ${number(w15.chance * 100)}%` : "";
-    return insightBlock(c.name, color, headline, sub, (el) =>
+/** `meals` from readMeals. */
+export function mealsTile(meals, catColors) {
+  const blocks = meals.map((m) => {
+    const color = catColors[m.name];
+    const headline = [h("span", { text: m.ratio }), h("span", { class: "unit", text: "×" })];
+    return insightBlock(m.name, color, headline, m.sub, (el) =>
       columnChart(el, {
-        height: 84,
-        categories: bins.map((b) => String(b.from_minutes)),
-        labels: bins.map(label),
-        labelFilter: (i) => bins[i].from_minutes % 60 === 0,
-        titles: bins.map((b) => {
-          const a = b.from_minutes;
-          const z = a + m.offsets.bin_minutes;
-          return a >= 0 ? `${a}–${z} min after a meal` : `${-z}–${-a} min before a meal`;
-        }),
-        series: [{ name: c.name, color, values }],
+        ...m.chart, height: 84,
+        series: [{ name: m.name, color, values: m.chart.values }],
         reference: { value: 1, label: "" },
         format: (v) => `${number(v, 1)}×`,
-        ariaLabel: `${c.name}: litter box visits around meals, relative to chance`,
+        ariaLabel: `${m.name}: litter box visits around meals, relative to chance`,
       }));
   });
   return h("article", { class: "card tile-insight" },
@@ -369,9 +250,4 @@ export function mealsTile(cats, catColors) {
       h("span", { text: "Litter after meals" })),
     h("p", { class: "tile-note", text: "Litter box visits before and after each meal. Line = chance (1×)." }),
     blocks.length ? blocks : h("p", { class: "muted", text: "Not enough overlap yet." }));
-}
-
-export function hours(value) {
-  if (value == null) return "—";
-  return value < 1 ? `${Math.round(value * 60)}m` : `${number(value, value < 10 ? 1 : 0)}h`;
 }
