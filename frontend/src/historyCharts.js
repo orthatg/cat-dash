@@ -157,37 +157,39 @@ export function litterCharts({ box, daily, drawer, cats }, ctx, multipleBoxes, {
   });
 
   // Weight: small multiples, one chart per cat (their scales differ ~3x)
-  for (const cat of catNames.filter((c) => c !== "Unknown")) {
-    const points = cats
-      .filter((r) => r.cat === cat)
-      .map((r) => ({ t: noon(r.date), v: r.weight_lbs, date: r.date, extra: `${r.visits} visits` }));
-    const values = points.map((p) => p.v);
-    const lo = Math.min(...values);
-    const hi = Math.max(...values);
-    const pad = Math.max(0.5, (hi - lo) * 0.25);
-    cards.push({
-      title: `${prefix}${cat}'s weight`,
-      sub: `Median of each day's readings · latest ${number(values.at(-1), 2)} lb`,
-      draw: (el) =>
-        lineChart(el, {
-          series: [{ name: cat, color: catColors[cat] || LITTER, points }],
-          domain,
-          yMin: Math.max(0, lo - pad),
-          yMax: hi + pad,
-          ariaLabel: `${cat}'s weight`,
-          format: (v) => `${number(v, 1)} lb`,
-          titleFormat: (t) => shortDay(t),
-        }),
-      table: {
-        columns: ["Date", "Median weight (lb)", "Visits"],
-        rows: points
-          .slice()
-          .reverse()
-          .map((p) => [shortDay(p.date), number(p.v, 2), p.extra.split(" ")[0]]),
-      },
+  const weightCards = catNames
+    .filter((cat) => cat !== "Unknown")
+    .map((cat) => {
+      const points = cats
+        .filter((row) => row.cat === cat)
+        .map((row) => ({ t: noon(row.date), v: row.weight_lbs, date: row.date, extra: `${row.visits} visits` }));
+      const values = points.map((point) => point.v);
+      const lo = Math.min(...values);
+      const hi = Math.max(...values);
+      const pad = Math.max(0.5, (hi - lo) * 0.25);
+      return {
+        title: `${prefix}${cat}'s weight`,
+        sub: `Median of each day's readings · latest ${number(values.at(-1), 2)} lb`,
+        draw: (el) =>
+          lineChart(el, {
+            series: [{ name: cat, color: catColors[cat] || LITTER, points }],
+            domain,
+            yMin: Math.max(0, lo - pad),
+            yMax: hi + pad,
+            ariaLabel: `${cat}'s weight`,
+            format: (value) => `${number(value, 1)} lb`,
+            titleFormat: (time) => shortDay(time),
+          }),
+        table: {
+          columns: ["Date", "Median weight (lb)", "Visits"],
+          rows: points
+            .slice()
+            .reverse()
+            .map((point) => [shortDay(point.date), number(point.v, 2), point.extra.split(" ")[0]]),
+        },
+      };
     });
-  }
-  return cards;
+  return [...cards, ...weightCards];
 }
 
 // ---------- food charts ----------
@@ -226,23 +228,21 @@ export function foodCharts(feeds, ctx, { catColors, feederColors, feederCats }) 
   });
 
   // Time eating per cat per day (RFID)
-  const catSeries = [];
-  for (const { feeder, visits } of feeds) {
+  const catSeries = feeds.flatMap(({ feeder, visits }) => {
     const cats = [...new Set(visits.map((v) => v.pet_name))].sort();
-    for (const cat of cats) {
-      const rows = visits.filter((v) => v.pet_name === cat);
-      catSeries.push({
-        name: cats.length > 1 || feeds.length > 1 ? `${cat} (${feeder.name})` : cat,
-        color: catColors[cat] || "var(--text-muted)",
-        points: rows.map((r) => ({
-          t: noon(r.date),
-          v: r.eating_seconds / 60,
-          extra: `${r.visits} visits`,
-          date: r.date,
+    return cats.map((cat) => ({
+      name: cats.length > 1 || feeds.length > 1 ? `${cat} (${feeder.name})` : cat,
+      color: catColors[cat] || "var(--text-muted)",
+      points: visits
+        .filter((visit) => visit.pet_name === cat)
+        .map((visit) => ({
+          t: noon(visit.date),
+          v: visit.eating_seconds / 60,
+          extra: `${visit.visits} visits`,
+          date: visit.date,
         })),
-      });
-    }
-  }
+    }));
+  });
   cards.push({
     title: "Time eating per day",
     sub: "Minutes at the feeder, by cat (RFID)",

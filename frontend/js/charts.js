@@ -12,13 +12,14 @@ const TOP = 10;
 
 function s(tag, attrs = {}, ...children) {
   const el = document.createElementNS(NS, tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v == null) continue;
-    // CSS variables don't resolve in presentation attributes; use style for colors.
-    if ((k === "fill" || k === "stroke") && String(v).startsWith("var(")) el.style.setProperty(k, v);
-    else el.setAttribute(k, v);
-  }
-  for (const c of children) if (c) el.append(c);
+  Object.entries(attrs)
+    .filter(([, value]) => value != null)
+    .forEach(([name, value]) => {
+      // CSS variables don't resolve in presentation attributes; use style for colors.
+      if ((name === "fill" || name === "stroke") && String(value).startsWith("var(")) el.style.setProperty(name, value);
+      else el.setAttribute(name, value);
+    });
+  el.append(...children.filter(Boolean));
   return el;
 }
 
@@ -30,25 +31,30 @@ function text(x, y, value, attrs = {}) {
 
 // ---------- tooltip (shared, built with textContent) ----------
 
+/** A legend/tooltip swatch in a series color (a token like var(--series-1), set as style). */
+function colorKey(cls, color) {
+  const key = h("span", { class: cls });
+  key.style.background = color;
+  return key;
+}
+
 const tooltip = () => document.getElementById("tooltip");
 
 function showTooltip(clientX, clientY, title, rows, notes = []) {
   const tip = tooltip();
-  tip.replaceChildren(h("div", { class: "tt-title", text: title }));
-  for (const row of rows) {
-    const key = h("span", { class: "tt-key" });
-    key.style.background = row.color;
-    tip.append(
+  tip.replaceChildren(
+    h("div", { class: "tt-title", text: title }),
+    ...rows.map((row) =>
       h(
         "div",
         { class: "tt-row" },
-        key,
+        colorKey("tt-key", row.color),
         h("span", { class: "tt-value", text: row.value }),
         h("span", { class: "tt-name", text: row.name }),
       ),
-    );
-  }
-  for (const note of notes) tip.append(h("div", { class: "tt-name", text: note }));
+    ),
+    ...notes.map((note) => h("div", { class: "tt-name", text: note })),
+  );
   tip.hidden = false;
   const { width, height } = tip.getBoundingClientRect();
   const x = Math.min(clientX + 14, window.innerWidth - width - 8);
@@ -72,17 +78,23 @@ export function niceScale(min, max, ticks = 4) {
   const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * mag;
   const lo = Math.floor(min / step) * step;
   const hi = Math.ceil(max / step) * step;
-  const values = [];
-  for (let v = lo; v <= hi + step / 2; v += step) values.push(Math.round(v * 1e6) / 1e6);
+  const values = Array.from(
+    { length: Math.round((hi - lo) / step) + 1 },
+    (_, index) => Math.round((lo + index * step) * 1e6) / 1e6,
+  );
   return { min: lo, max: hi, ticks: values };
 }
 
 function yAxis(svg, scale, left, width, y, format) {
-  for (const v of scale.ticks) {
-    const py = y(v);
-    svg.append(s("line", { class: v === scale.min ? "baseline" : "grid", x1: left, x2: left + width, y1: py, y2: py }));
-    svg.append(text(left - 6, py + 4, format(v), { "text-anchor": "end" }));
-  }
+  svg.append(
+    ...scale.ticks.flatMap((tick) => {
+      const py = y(tick);
+      return [
+        s("line", { class: tick === scale.min ? "baseline" : "grid", x1: left, x2: left + width, y1: py, y2: py }),
+        text(left - 6, py + 4, format(tick), { "text-anchor": "end" }),
+      ];
+    }),
+  );
 }
 
 function leftMargin(scale, format) {
@@ -239,38 +251,46 @@ export function lineChart(el, opts) {
   // x ticks at local midnights
   const spanDays = (d1 - d0) / 86_400_000;
   const stepDays = Math.max(1, Math.ceil(spanDays / Math.max(2, Math.floor(plotW / 64))));
-  const first = new Date(d0);
-  first.setHours(0, 0, 0, 0);
-  first.setDate(first.getDate() + 1);
-  for (let t = new Date(first); t.getTime() <= d1; t.setDate(t.getDate() + stepDays)) {
-    if (x(t) - left < 22 || left + plotW - x(t) < 18) continue; // keep clear of the y labels / edge
-    svg.append(
-      text(x(t), TOP + PLOT_H + 15, t.toLocaleDateString([], { month: "short", day: "numeric" }), {
-        "text-anchor": "middle",
-      }),
-    );
-  }
+  const start = new Date(d0);
+  const midnights = Array.from(
+    { length: Math.floor((d1 - d0) / 86_400_000 / stepDays) + 2 },
+    (_, index) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1 + index * stepDays),
+  );
+  svg.append(
+    ...midnights
+      .filter((midnight) => midnight.getTime() <= d1)
+      .filter((midnight) => x(midnight) - left >= 22 && left + plotW - x(midnight) >= 18) // clear of the y labels / edge
+      .map((midnight) =>
+        text(x(midnight), TOP + PLOT_H + 15, midnight.toLocaleDateString([], { month: "short", day: "numeric" }), {
+          "text-anchor": "middle",
+        }),
+      ),
+  );
 
-  for (const ser of opts.series) {
-    if (!ser.points.length) continue;
-    const d = ser.points.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
-    // A dashed line means "projection" (forecasts only; never used for grids/axes).
-    svg.append(
-      s("path", {
-        d,
-        fill: "none",
-        stroke: ser.color,
-        "stroke-width": 2,
-        "stroke-linejoin": "round",
-        "stroke-linecap": "round",
-        "stroke-dasharray": ser.dashed ? "6 5" : null,
+  svg.append(
+    ...opts.series
+      .filter((ser) => ser.points.length)
+      .flatMap((ser) => {
+        const path = ser.points
+          .map((point, index) => `${index ? "L" : "M"}${x(point.t).toFixed(1)},${y(point.v).toFixed(1)}`)
+          .join("");
+        // A dashed line means "projection" (forecasts only; never used for grids/axes).
+        const line = s("path", {
+          d: path,
+          fill: "none",
+          stroke: ser.color,
+          "stroke-width": 2,
+          "stroke-linejoin": "round",
+          "stroke-linecap": "round",
+          "stroke-dasharray": ser.dashed ? "6 5" : null,
+        });
+        // A single point has no line to show, so it gets a dot.
+        const [only] = ser.points;
+        const dot =
+          ser.points.length === 1 ? [s("circle", { cx: x(only.t), cy: y(only.v), r: 4, fill: ser.color })] : [];
+        return [line, ...dot];
       }),
-    );
-    if (ser.points.length === 1) {
-      const p = ser.points[0];
-      svg.append(s("circle", { cx: x(p.t), cy: y(p.v), r: 4, fill: ser.color }));
-    }
-  }
+  );
 
   // End labels only when they won't collide (otherwise the legend + tooltip carry it).
   if (opts.endLabels) {
@@ -280,18 +300,22 @@ export function lineChart(el, opts) {
       .map((e) => ({ ...e, py: y(e.p.v) }))
       .sort((a, b) => a.py - b.py);
     const clear = ends.every((e, i) => i === 0 || e.py - ends[i - 1].py >= 14);
-    if (clear) {
-      for (const { ser, p, py } of ends) {
-        svg.append(text(x(p.t) + 8, py + 4, ser.name, { class: "label" }));
-      }
-    }
+    if (clear)
+      svg.append(...ends.map(({ ser, p: last, py }) => text(x(last.t) + 8, py + 4, ser.name, { class: "label" })));
   }
 
-  for (const m of opts.markers || []) {
-    svg.append(
-      s("circle", { cx: x(m.t), cy: y(m.v), r: 4.5, fill: m.color, stroke: "var(--surface-1)", "stroke-width": 2 }),
-    );
-  }
+  svg.append(
+    ...(opts.markers || []).map((marker) =>
+      s("circle", {
+        cx: x(marker.t),
+        cy: y(marker.v),
+        r: 4.5,
+        fill: marker.color,
+        stroke: "var(--surface-1)",
+        "stroke-width": 2,
+      }),
+    ),
+  );
 
   // Crosshair + tooltip, snapping to the nearest data time.
   const times = [...new Set(all.map((p) => p.t.getTime()))].sort((a, b) => a - b);
@@ -321,14 +345,12 @@ export function lineChart(el, opts) {
   svg.append(overlay);
   let index = times.length - 1;
 
-  const nearestPoint = (points, t) => {
-    let best = null;
-    for (const p of points) {
-      const dt = Math.abs(p.t.getTime() - t);
-      if (dt <= tolerance && (!best || dt < best.dt)) best = { p, dt };
-    }
-    return best?.p;
-  };
+  /** The point closest to `time` within the tolerance (the first one on a tie), or undefined. */
+  const nearestPoint = (points, time) =>
+    points
+      .map((point) => ({ point, dt: Math.abs(point.t.getTime() - time) }))
+      .filter(({ dt }) => dt <= tolerance)
+      .reduce((best, candidate) => (!best || candidate.dt < best.dt ? candidate : best), null)?.point;
 
   const showAt = (i, clientX, clientY) => {
     index = Math.max(0, Math.min(times.length - 1, i));
@@ -369,14 +391,12 @@ export function lineChart(el, opts) {
     const rect = svg.getBoundingClientRect();
     const svgX = ((e.clientX - rect.left) / rect.width) * width;
     const t = d0 + ((svgX - left) / plotW) * (d1 - d0);
-    let lo = 0;
-    let hi = times.length - 1;
-    while (hi - lo > 1) {
-      const mid = (lo + hi) >> 1;
-      if (times[mid] < t) lo = mid;
-      else hi = mid;
-    }
-    showAt(Math.abs(times[lo] - t) <= Math.abs(times[hi] - t) ? lo : hi, e.clientX, e.clientY);
+    // The nearest data time (the earlier one on a tie).
+    const nearest = times.reduce(
+      (best, time, index) => (Math.abs(time - t) < Math.abs(times[best] - t) ? index : best),
+      0,
+    );
+    showAt(nearest, e.clientX, e.clientY);
   });
   overlay.addEventListener("pointerleave", hide);
   overlay.addEventListener("focus", () => showAt(index));

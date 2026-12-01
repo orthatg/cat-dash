@@ -81,7 +81,7 @@ export const historySource = { current: "generated", listeners: new Set() };
 function using(source) {
   if (historySource.current === source) return;
   historySource.current = source;
-  for (const fn of historySource.listeners) fn(source);
+  historySource.listeners.forEach((fn) => fn(source));
 }
 
 /** Snapshot history if wanted and present, else generated. */

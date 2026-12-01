@@ -267,7 +267,7 @@ h2 {
 .alert .avatar {
   box-shadow:
     0 0 0 3px var(--warn-bg),
-    0 0 0 6px var(--ring);
+    0 0 0 6px var(--ring, var(--ink-3));
 }
 .alert-body {
   flex: 1 1 200px;
@@ -407,8 +407,17 @@ main {
 .ring-track {
   stroke: var(--track);
 }
+/* The fill starts at 12 o'clock and runs --p of the way round (pathLength is 100); the notch
+   is drawn at 12 o'clock and turned to --mark. */
+.ring-fill,
+.ring-notch {
+  transform-box: view-box;
+  transform-origin: center;
+}
 .ring-fill {
   stroke-linecap: round;
+  stroke-dasharray: calc(clamp(0, var(--p, 0), 1) * 100) 100;
+  transform: rotate(-90deg);
   transition: stroke-dasharray 0.6s ease;
 }
 .ring-notch {
@@ -417,6 +426,7 @@ main {
   stroke-linecap: butt;
   stroke-dasharray: 3 2.5;
   opacity: 0.55;
+  transform: rotate(calc(var(--mark, 0) * 1turn));
 }
 
 .dial {
@@ -531,8 +541,18 @@ main {
   stroke-width: 5;
   stroke-linejoin: round;
 }
+/* The sand is drawn full and its top trimmed to the fill level: --fill (0..1) of the tub's
+   depth, never less than a sliver. A row of grains shows only when it's more than 8 units below
+   the surface: the trim sits 9.5 units down, so no part of a hidden 3-unit row peeks through. */
+.tub {
+  --level: clamp(calc(10 / 74), var(--fill, 1), 1);
+}
 .tub-sand {
   fill: var(--sand);
+  clip-path: inset(calc((1 - var(--level)) * 100%) 0 0 0);
+}
+.tub-grains {
+  clip-path: inset(calc((1 - var(--level)) * 100% + 950% / 74) 0 0 0);
 }
 .tub-grain {
   fill: none;
@@ -681,13 +701,8 @@ main {
     gap: 10px;
     padding: 12px 0;
   }
-  .clean-row .avatar {
-    width: 46px !important;
-    height: 46px !important;
-  }
-  .clean-row .avatar img {
-    width: 40px !important;
-    height: 40px !important;
+  .hero .clean-row .avatar {
+    --avatar: 46px;
   }
   .row-pic {
     width: 46px;
@@ -805,6 +820,7 @@ main {
   height: 14px;
   border-radius: 50%;
   flex: none;
+  background: var(--ring);
 }
 .chip-warn {
   display: inline-flex;
@@ -1291,24 +1307,46 @@ svg .hit:focus-visible {
 }
 
 /* ---------- cat avatars ---------- */
-/* White disc (the drawings' own background) inside a ring in the cat's color. */
+/* White disc (the drawings' own background) inside a ring in the cat's color. --avatar is its
+   size where it appears; the photo fills most of the disc. */
 .avatar {
+  --avatar: 32px;
   display: inline-grid;
   place-items: center;
   flex: none;
+  width: var(--avatar);
+  height: var(--avatar);
   border-radius: 50%;
   overflow: hidden;
   background: #fff;
   box-shadow:
     0 0 0 3px var(--card),
-    0 0 0 5px var(--ring);
+    0 0 0 5px var(--ring, var(--ink-3));
 }
 .avatar.no-photo {
-  background: var(--ring);
+  background: var(--ring, var(--ink-3));
 }
 .avatar img {
   display: block;
   object-fit: cover;
+  width: calc(var(--avatar) * 0.88);
+  height: calc(var(--avatar) * 0.88);
+}
+.alert .avatar {
+  --avatar: 60px;
+}
+.clean-row .avatar {
+  --avatar: 64px;
+}
+.cat-art .avatar {
+  --avatar: 140px;
+}
+.insight-head .avatar {
+  --avatar: 40px;
+}
+/* ImperativeNode's mount point: the chart card it holds is laid out as if it were there itself. */
+.chart-slot {
+  display: contents;
 }
 
 @media (prefers-reduced-motion: reduce) {

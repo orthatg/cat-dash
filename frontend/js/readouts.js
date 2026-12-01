@@ -345,12 +345,12 @@ const integrationLabel = (name) => (name === "litterrobot" ? "Litter-Robot" : na
 
 /** Integration errors and missing setup, one line each. @param {Status} status @returns {string[]} */
 export function readErrors(status) {
-  const out = Object.entries(status.errors || {}).map(([name, message]) => `${integrationLabel(name)}: ${message}`);
-  for (const [name, ok] of Object.entries(status.configured || {})) {
+  const failing = Object.entries(status.errors || {}).map(([name, message]) => `${integrationLabel(name)}: ${message}`);
+  const unconfigured = Object.entries(status.configured || {})
     // The Roomba row has its own calm "not set up yet" state.
-    if (!ok && name !== "roomba") out.push(`${integrationLabel(name)} isn't configured (see backend/README.md).`);
-  }
-  return out;
+    .filter(([name, ok]) => !ok && name !== "roomba")
+    .map(([name]) => `${integrationLabel(name)} isn't configured (see backend/README.md).`);
+  return [...failing, ...unconfigured];
 }
 
 /** When the devices last reported: the newest update in the status, or null. */
@@ -656,23 +656,18 @@ function readCat(
  * @returns {CatReadout[]}
  */
 export function readCats({ boxes, feeders, feederCats, catStats }) {
-  const out = [];
-  const seen = new Set();
   const stats = (/** @type {string} */ cat) => catStats[cat] || {};
-  for (const feeder of feeders) {
+  const atFeeders = feeders.flatMap((feeder) => {
     const cats = feederCats[feeder.device_id] || [];
-    for (const cat of cats) {
-      seen.add(cat);
-      const eat = cats.length === 1 && feeder.today_eat_seconds != null ? feeder.today_eat_seconds / 60 : null;
-      out.push(readCat(cat, feeder, eat, stats(cat)));
-    }
-  }
-  for (const cat of boxes.flatMap((b) => (b.cats || []).map((c) => c.name)).sort()) {
-    if (seen.has(cat)) continue;
-    seen.add(cat);
-    out.push(readCat(cat, null, null, stats(cat)));
-  }
-  return out;
+    const eat = cats.length === 1 && feeder.today_eat_seconds != null ? feeder.today_eat_seconds / 60 : null;
+    return cats.map((cat) => readCat(cat, feeder, eat, stats(cat)));
+  });
+  const seen = new Set(atFeeders.map((read) => read.name));
+  const litterOnly = [...new Set(boxes.flatMap((box) => (box.cats || []).map((cat) => cat.name)))]
+    .sort()
+    .filter((cat) => !seen.has(cat))
+    .map((cat) => readCat(cat, null, null, stats(cat)));
+  return [...atFeeders, ...litterOnly];
 }
 
 // ---------- History ----------
@@ -689,16 +684,15 @@ export function readCats({ boxes, feeders, feederCats, catStats }) {
  * @returns {Fact[]}
  */
 export function readPatterns({ litter, insights }, days) {
-  /** @type {Fact[]} */
-  const facts = [];
   const strong = (/** @type {string} */ text) => ({ text, strong: true });
-  for (const { daily, drawer } of litter) {
-    const cycles = daily.reduce((a, d) => a + d.clean_cycles, 0) / days;
-    facts.push([strong(number(cycles, cycles < 10 ? 1 : 0)), { text: " cleans a day" }]);
-    if (drawer.average_days_between_empties) {
-      facts.push([{ text: "Drawer emptied every " }, strong(`${number(drawer.average_days_between_empties, 1)} days`)]);
-    }
-  }
+  /** @type {Fact[]} */
+  const facts = litter.flatMap(({ daily, drawer }) => {
+    const cycles = daily.reduce((total, day) => total + day.clean_cycles, 0) / days;
+    const emptied = drawer.average_days_between_empties
+      ? [[{ text: "Drawer emptied every " }, strong(`${number(drawer.average_days_between_empties, 1)} days`)]]
+      : [];
+    return [[strong(number(cycles, cycles < 10 ? 1 : 0)), { text: " cleans a day" }], ...emptied];
+  });
   /** @type {any[]} */
   const cats = insights?.cats || [];
   const gaps = cats.filter((c) => c.litter_gaps);
