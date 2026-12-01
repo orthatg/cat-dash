@@ -101,7 +101,9 @@ export function useDashboard({ named = () => null } = {}) {
     refetchOnWindowFocus: false,
     staleTime: HISTORY_REFRESH_MS,
   });
-  useEffect(() => { if (history.error) console.error(history.error); }, [history.error]);
+  useEffect(() => {
+    if (history.error) console.error(history.error);
+  }, [history.error]);
 
   // ---- Roomba: one slow local connection, so polled, not streamed ----
   const forceRoomba = useRef(false);
@@ -122,7 +124,8 @@ export function useDashboard({ named = () => null } = {}) {
   const roombaError = roombaQuery.error;
   useEffect(() => {
     const code = httpStatus(roombaError);
-    if (roombaError && ![502, 503, 504].includes(code ?? 0) && roombaError.name !== "AbortError") console.warn("Roomba:", roombaError);
+    if (roombaError && ![502, 503, 504].includes(code ?? 0) && roombaError.name !== "AbortError")
+      console.warn("Roomba:", roombaError);
   }, [roombaError]);
   /** @type {RoombaWatch} */
   const roomba = useMemo(() => {
@@ -152,6 +155,15 @@ export function useDashboard({ named = () => null } = {}) {
   }, [data]);
 
   return {
-    status, live, roomba, history: data, historyLoading: history.isFetching, days, setDays, refresh, now, ...derived,
+    status,
+    live,
+    roomba,
+    history: data,
+    historyLoading: history.isFetching,
+    days,
+    setDays,
+    refresh,
+    now,
+    ...derived,
   };
 }

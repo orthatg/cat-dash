@@ -54,37 +54,185 @@ export function defaults() {
 
 export const SCENARIOS = [
   { id: "all-clear", label: "All clear", apply: () => {} },
-  { id: "drawer-due", label: "Drawer due", apply: (s) => { s.box.drawer = 89; s.box.emptiedDaysAgo = 4.4; } },
-  { id: "drawer-full", label: "Drawer full", apply: (s) => {
-    Object.assign(s.box, { drawer: 100, status: "DFS", emptiedDaysAgo: 5.2, visitMinAgo: 25, cleanMinAgo: 190 });
-  } },
-  { id: "litter-refill", label: "Litter low", apply: (s) => { s.box.litter = "REFILL"; } },
-  { id: "litter-empty", label: "Out of litter", apply: (s) => { s.box.litter = "EMPTY"; } },
-  { id: "hopper-low", label: "Hopper low", apply: (s) => { s.box.hopper = 15; s.box.drawer = 80; s.box.emptiedDaysAgo = 4.1; } },
-  { id: "hopper-empty", label: "Hopper empty", apply: (s) => { s.box.hopper = 0; s.box.drawer = 89; s.box.emptiedDaysAgo = 4.6; } },
-  { id: "cleaning-now", label: "Cleaning now", apply: (s) => { Object.assign(s.box, { status: "CCP", visitMinAgo: 11, cleanMinAgo: 140 }); } },
-  { id: "cat-waiting", label: "Clean pending", apply: (s) => { Object.assign(s.box, { status: "CD", lastCat: "Maui", visitMinAgo: 3, cleanMinAgo: 140 }); } },
-  { id: "clean-overdue", label: "Clean didn't run", apply: (s) => { Object.assign(s.box, { visitMinAgo: 42, cleanMinAgo: 200 }); } },
-  { id: "box-fault", label: "Box fault", apply: (s) => { s.box.status = "DHF"; } },
-  { id: "box-offline", label: "Box offline", apply: (s) => { s.box.status = "OFFLINE"; } },
-  { id: "feeder-blocked", label: "Feeder blocked", apply: (s) => { s.feeders.Octavius.problem = "blocked"; s.feeders.Octavius.eatMin = 0; s.litterToday.Maui = 0; } },
-  { id: "food-low", label: "Food low", apply: (s) => { s.feeders.Mipha.foodLow = true; } },
-  { id: "feeder-offline", label: "Feeder offline", apply: (s) => { s.feeders.Mipha.online = false; } },
-  { id: "roomba-bin", label: "Roomba bin full", apply: (s) => { s.roomba.binFull = true; } },
-  { id: "roomba-stuck", label: "Roomba stuck", apply: (s) => { Object.assign(s.roomba, { state: "stuck", ranHoursAgo: 0.3, battery: 61 }); } },
-  { id: "roomba-cleaning", label: "Roomba cleaning", apply: (s) => { Object.assign(s.roomba, { state: "cleaning", ranHoursAgo: 0.2, battery: 84 }); } },
-  { id: "roomba-unreachable", label: "Roomba unreachable", apply: (s) => { s.roomba.phase = "unreachable"; } },
-  { id: "roomba-unset", label: "Roomba not set up", apply: (s) => { s.roomba.phase = "unconfigured"; } },
-  { id: "disconnected", label: "Server down", apply: (s) => { s.connection = "down"; } },
-  { id: "stale", label: "Stale data", apply: (s) => { s.reportAgeMin = 48; } },
-  { id: "integration-error", label: "Petlibro login error", apply: (s) => { s.integrationError = "petlibro"; } },
-  { id: "everything", label: "Everything wrong", apply: (s) => {
-    Object.assign(s.box, { drawer: 100, status: "DFS", litter: "EMPTY", visitMinAgo: 25, cleanMinAgo: 190, emptiedDaysAgo: 5.2 });
-    s.feeders.Octavius.problem = "blocked";
-    s.feeders.Mipha.foodLow = true;
-    Object.assign(s.roomba, { state: "stuck", binFull: true, battery: 23, ranHoursAgo: 0.5 });
-    s.integrationError = "petlibro";
-  } },
+  {
+    id: "drawer-due",
+    label: "Drawer due",
+    apply: (s) => {
+      s.box.drawer = 89;
+      s.box.emptiedDaysAgo = 4.4;
+    },
+  },
+  {
+    id: "drawer-full",
+    label: "Drawer full",
+    apply: (s) => {
+      Object.assign(s.box, { drawer: 100, status: "DFS", emptiedDaysAgo: 5.2, visitMinAgo: 25, cleanMinAgo: 190 });
+    },
+  },
+  {
+    id: "litter-refill",
+    label: "Litter low",
+    apply: (s) => {
+      s.box.litter = "REFILL";
+    },
+  },
+  {
+    id: "litter-empty",
+    label: "Out of litter",
+    apply: (s) => {
+      s.box.litter = "EMPTY";
+    },
+  },
+  {
+    id: "hopper-low",
+    label: "Hopper low",
+    apply: (s) => {
+      s.box.hopper = 15;
+      s.box.drawer = 80;
+      s.box.emptiedDaysAgo = 4.1;
+    },
+  },
+  {
+    id: "hopper-empty",
+    label: "Hopper empty",
+    apply: (s) => {
+      s.box.hopper = 0;
+      s.box.drawer = 89;
+      s.box.emptiedDaysAgo = 4.6;
+    },
+  },
+  {
+    id: "cleaning-now",
+    label: "Cleaning now",
+    apply: (s) => {
+      Object.assign(s.box, { status: "CCP", visitMinAgo: 11, cleanMinAgo: 140 });
+    },
+  },
+  {
+    id: "cat-waiting",
+    label: "Clean pending",
+    apply: (s) => {
+      Object.assign(s.box, { status: "CD", lastCat: "Maui", visitMinAgo: 3, cleanMinAgo: 140 });
+    },
+  },
+  {
+    id: "clean-overdue",
+    label: "Clean didn't run",
+    apply: (s) => {
+      Object.assign(s.box, { visitMinAgo: 42, cleanMinAgo: 200 });
+    },
+  },
+  {
+    id: "box-fault",
+    label: "Box fault",
+    apply: (s) => {
+      s.box.status = "DHF";
+    },
+  },
+  {
+    id: "box-offline",
+    label: "Box offline",
+    apply: (s) => {
+      s.box.status = "OFFLINE";
+    },
+  },
+  {
+    id: "feeder-blocked",
+    label: "Feeder blocked",
+    apply: (s) => {
+      s.feeders.Octavius.problem = "blocked";
+      s.feeders.Octavius.eatMin = 0;
+      s.litterToday.Maui = 0;
+    },
+  },
+  {
+    id: "food-low",
+    label: "Food low",
+    apply: (s) => {
+      s.feeders.Mipha.foodLow = true;
+    },
+  },
+  {
+    id: "feeder-offline",
+    label: "Feeder offline",
+    apply: (s) => {
+      s.feeders.Mipha.online = false;
+    },
+  },
+  {
+    id: "roomba-bin",
+    label: "Roomba bin full",
+    apply: (s) => {
+      s.roomba.binFull = true;
+    },
+  },
+  {
+    id: "roomba-stuck",
+    label: "Roomba stuck",
+    apply: (s) => {
+      Object.assign(s.roomba, { state: "stuck", ranHoursAgo: 0.3, battery: 61 });
+    },
+  },
+  {
+    id: "roomba-cleaning",
+    label: "Roomba cleaning",
+    apply: (s) => {
+      Object.assign(s.roomba, { state: "cleaning", ranHoursAgo: 0.2, battery: 84 });
+    },
+  },
+  {
+    id: "roomba-unreachable",
+    label: "Roomba unreachable",
+    apply: (s) => {
+      s.roomba.phase = "unreachable";
+    },
+  },
+  {
+    id: "roomba-unset",
+    label: "Roomba not set up",
+    apply: (s) => {
+      s.roomba.phase = "unconfigured";
+    },
+  },
+  {
+    id: "disconnected",
+    label: "Server down",
+    apply: (s) => {
+      s.connection = "down";
+    },
+  },
+  {
+    id: "stale",
+    label: "Stale data",
+    apply: (s) => {
+      s.reportAgeMin = 48;
+    },
+  },
+  {
+    id: "integration-error",
+    label: "Petlibro login error",
+    apply: (s) => {
+      s.integrationError = "petlibro";
+    },
+  },
+  {
+    id: "everything",
+    label: "Everything wrong",
+    apply: (s) => {
+      Object.assign(s.box, {
+        drawer: 100,
+        status: "DFS",
+        litter: "EMPTY",
+        visitMinAgo: 25,
+        cleanMinAgo: 190,
+        emptiedDaysAgo: 5.2,
+      });
+      s.feeders.Octavius.problem = "blocked";
+      s.feeders.Mipha.foodLow = true;
+      Object.assign(s.roomba, { state: "stuck", binFull: true, battery: 23, ranHoursAgo: 0.5 });
+      s.integrationError = "petlibro";
+    },
+  },
 ];
 
 export function scenario(id) {
@@ -102,7 +250,10 @@ let settings = load();
 function load() {
   // No `location` outside a browser (the read-out tests import this model).
   const fromUrl = globalThis.location ? new URLSearchParams(location.search).get("scenario") : null;
-  if (fromUrl && SCENARIOS.some((x) => x.id === fromUrl)) { active = fromUrl; return scenario(fromUrl); }
+  if (fromUrl && SCENARIOS.some((x) => x.id === fromUrl)) {
+    active = fromUrl;
+    return scenario(fromUrl);
+  }
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
     if (saved?.settings) {
@@ -111,7 +262,9 @@ function load() {
       if (!["snapshot", "generated"].includes(s.historySource)) s.historySource = "snapshot";
       return s;
     }
-  } catch { /* storage blocked or bad JSON: start from the defaults */ }
+  } catch {
+    /* storage blocked or bad JSON: start from the defaults */
+  }
   active = "all-clear";
   return defaults();
 }
@@ -126,7 +279,11 @@ function merge(base, saved) {
 }
 
 function save() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify({ settings, active })); } catch { /* fine without */ }
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify({ settings, active }));
+  } catch {
+    /* fine without */
+  }
 }
 
 function changed() {
@@ -137,7 +294,10 @@ function changed() {
 export const store = {
   get: () => settings,
   active: () => active,
-  onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+  onChange(fn) {
+    listeners.add(fn);
+    return () => listeners.delete(fn);
+  },
   /** Set one field by dotted path, e.g. set("box.drawer", 90). */
   set(path, value) {
     const keys = path.split(".");
@@ -202,7 +362,7 @@ export function statusJson(s = settings, now = Date.now()) {
     hopper_refilled_at: iso(now - b.emptiedDaysAgo * DAY),
     hopper_dispenses_since_refill: Math.round(((100 - b.hopper) / 100) * HOPPER_DISPENSES),
     hopper_capacity_dispenses: HOPPER_DISPENSES,
-    hopper_empty_at: b.hopper > 0 ? iso(now + ((b.hopper / 100) * HOPPER_DISPENSES / DISPENSES_PER_DAY) * DAY) : null,
+    hopper_empty_at: b.hopper > 0 ? iso(now + (((b.hopper / 100) * HOPPER_DISPENSES) / DISPENSES_PER_DAY) * DAY) : null,
     updated_at: iso(reported),
   };
   const feeders = Object.entries(s.feeders).map(([name, f], i) => {
@@ -237,15 +397,33 @@ export function statusJson(s = settings, now = Date.now()) {
   const errors = {};
   if (s.integrationError === "petlibro") errors.petlibro = "Petlibro login failed; retrying in 30 min";
   if (s.integrationError === "litterrobot") errors.litterrobot = "Whisker login failed; retrying in 30 min";
-  return { litter_boxes: [box], feeders, errors, configured: { litterrobot: true, petlibro: true, roomba: s.roomba.phase !== "unconfigured" } };
+  return {
+    litter_boxes: [box],
+    feeders,
+    errors,
+    configured: { litterrobot: true, petlibro: true, roomba: s.roomba.phase !== "unconfigured" },
+  };
 }
 
 const STATUS_TEXT = {
-  RDY: "Ready", CCP: "Clean cycle in progress", CCC: "Clean cycle complete", CD: "Cat detected", P: "Paused",
-  DF1: "Drawer almost full", DF2: "Drawer almost full", DFS: "Drawer full", SDF: "Drawer full at startup",
-  DHF: "Dump and home position fault", DPF: "Dump position fault", HPF: "Home position fault",
-  OTF: "Over torque fault", BR: "Bonnet removed", CSF: "Cat sensor fault", PD: "Pinch detect",
-  OFF: "Off", OFFLINE: "Offline",
+  RDY: "Ready",
+  CCP: "Clean cycle in progress",
+  CCC: "Clean cycle complete",
+  CD: "Cat detected",
+  P: "Paused",
+  DF1: "Drawer almost full",
+  DF2: "Drawer almost full",
+  DFS: "Drawer full",
+  SDF: "Drawer full at startup",
+  DHF: "Dump and home position fault",
+  DPF: "Dump position fault",
+  HPF: "Home position fault",
+  OTF: "Over torque fault",
+  BR: "Bonnet removed",
+  CSF: "Cat sensor fault",
+  PD: "Pinch detect",
+  OFF: "Off",
+  OFFLINE: "Offline",
 };
 export const STATUS_CODES = Object.keys(STATUS_TEXT);
 
@@ -319,11 +497,15 @@ export const history = {
   litterCatsDaily(days, s = settings) {
     const list = localDays(days);
     const today = list.at(-1);
-    return list.flatMap((date) => Object.entries(CATS).map(([cat, c]) => {
-      const r = rand(`${date}-${cat}-litter`);
-      const visits = date === today ? s.litterToday[cat] : around(r, c.litterPerDay, c.litterPerDay > 3 ? 2 : 1);
-      return { date, cat, visits, weight_lbs: +(c.weight + (r() - 0.5) * 0.4).toFixed(2) };
-    }).filter((row) => row.visits > 0));
+    return list.flatMap((date) =>
+      Object.entries(CATS)
+        .map(([cat, c]) => {
+          const r = rand(`${date}-${cat}-litter`);
+          const visits = date === today ? s.litterToday[cat] : around(r, c.litterPerDay, c.litterPerDay > 3 ? 2 : 1);
+          return { date, cat, visits, weight_lbs: +(c.weight + (r() - 0.5) * 0.4).toFixed(2) };
+        })
+        .filter((row) => row.visits > 0),
+    );
   },
   litterDaily(days, s = settings) {
     const byDay = {};
@@ -348,9 +530,12 @@ export const history = {
     emptied.push(lastEmpty);
     for (let t = start; t <= now; t += 3 * HOUR) {
       const prev = emptied.filter((e) => e <= t).at(-1);
-      const pct = prev == null ? USUAL_EMPTY - ((emptied[0] - t) / DAY) * FILL_PER_DAY
-        : t >= lastEmpty ? 3 + (s.box.drawer - 3) * ((t - lastEmpty) / Math.max(HOUR, now - lastEmpty))
-          : 3 + ((t - prev) / DAY) * FILL_PER_DAY;
+      const pct =
+        prev == null
+          ? USUAL_EMPTY - ((emptied[0] - t) / DAY) * FILL_PER_DAY
+          : t >= lastEmpty
+            ? 3 + (s.box.drawer - 3) * ((t - lastEmpty) / Math.max(HOUR, now - lastEmpty))
+            : 3 + ((t - prev) / DAY) * FILL_PER_DAY;
       levels.push({ timestamp: iso(t), percent: Math.max(0, Math.round(pct)) });
     }
     levels.push({ timestamp: iso(now), percent: s.box.drawer });
@@ -366,10 +551,15 @@ export const history = {
       full_at: iso(now + ((100 - s.box.drawer) / FILL_PER_DAY) * DAY),
       average_days_between_empties: +(period / DAY).toFixed(1),
       average_cycles_between_empties: 45,
-      emptied: emptied.filter((t) => t >= start).map((t, i, all) => ({
-        device_id: "demo-litter-robot", timestamp: iso(t), level_before_percent: USUAL_EMPTY, clean_cycles: 45,
-        days_since_previous: i ? +((t - all[i - 1]) / DAY).toFixed(2) : null,
-      })),
+      emptied: emptied
+        .filter((t) => t >= start)
+        .map((t, i, all) => ({
+          device_id: "demo-litter-robot",
+          timestamp: iso(t),
+          level_before_percent: USUAL_EMPTY,
+          clean_cycles: 45,
+          days_since_previous: i ? +((t - all[i - 1]) / DAY).toFixed(2) : null,
+        })),
       levels,
     };
   },
@@ -390,8 +580,24 @@ export const history = {
     return {
       days,
       cats: [
-        insightFor("Maui", { visits: 2 * days, median: 15.5, p25: 4, p75: 22, maxHour: 26, meals: 14 * days, shares: [0.18, 0.41, 0.55, 0.68, 0.82] }),
-        insightFor("Zora", { visits: 8 * days, median: 2.5, p25: 1.8, p75: 3.4, maxHour: 8, meals: 16 * days, shares: [0.45, 0.58, 0.69, 0.78, 0.9] }),
+        insightFor("Maui", {
+          visits: 2 * days,
+          median: 15.5,
+          p25: 4,
+          p75: 22,
+          maxHour: 26,
+          meals: 14 * days,
+          shares: [0.18, 0.41, 0.55, 0.68, 0.82],
+        }),
+        insightFor("Zora", {
+          visits: 8 * days,
+          median: 2.5,
+          p25: 1.8,
+          p75: 3.4,
+          maxHour: 8,
+          meals: 16 * days,
+          shares: [0.45, 0.58, 0.69, 0.78, 0.9],
+        }),
       ],
     };
   },
@@ -409,7 +615,7 @@ function insightFor(name, o) {
   const bins = [];
   for (let m = -120; m < 120; m += 10) {
     const after = m >= 0 ? Math.exp(-m / 40) * 3 : 0;
-    bins.push({ from_minutes: m, count: Math.round((1 + after) * o.visits / 30 + r() * 2) });
+    bins.push({ from_minutes: m, count: Math.round(((1 + after) * o.visits) / 30 + r() * 2) });
   }
   return {
     name,

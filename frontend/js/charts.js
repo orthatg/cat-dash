@@ -38,9 +38,15 @@ function showTooltip(clientX, clientY, title, rows, notes = []) {
   for (const row of rows) {
     const key = h("span", { class: "tt-key" });
     key.style.background = row.color;
-    tip.append(h("div", { class: "tt-row" }, key,
-      h("span", { class: "tt-value", text: row.value }),
-      h("span", { class: "tt-name", text: row.name })));
+    tip.append(
+      h(
+        "div",
+        { class: "tt-row" },
+        key,
+        h("span", { class: "tt-value", text: row.value }),
+        h("span", { class: "tt-name", text: row.name }),
+      ),
+    );
   }
   for (const note of notes) tip.append(h("div", { class: "tt-name", text: note }));
   tip.hidden = false;
@@ -110,8 +116,11 @@ export function columnChart(el, opts) {
   const left = leftMargin(scale, format);
   const plotW = width - left - 8;
   const y = (v) => TOP + PLOT_H - ((v - scale.min) / (scale.max - scale.min)) * PLOT_H;
-  const svg = s("svg", { viewBox: `0 0 ${width} ${TOP + PLOT_H + AXIS_H}`, role: "img",
-    "aria-label": opts.ariaLabel || "Column chart" });
+  const svg = s("svg", {
+    viewBox: `0 0 ${width} ${TOP + PLOT_H + AXIS_H}`,
+    role: "img",
+    "aria-label": opts.ariaLabel || "Column chart",
+  });
   yAxis(svg, scale, left, plotW, y, format);
 
   const n = categories.length;
@@ -122,51 +131,74 @@ export function columnChart(el, opts) {
   const labelEvery = Math.ceil(n / Math.max(2, Math.floor(plotW / 58)));
 
   // opts.line: draw each series as a line through the category centers instead of bars.
-  const dots = opts.line ? series.map((ser) => {
-    const pts = categories.map((_, i) => [left + i * band + band / 2, y(ser.values[i] ?? 0)]);
-    const d = pts.map(([px, py], i) => `${i ? "L" : "M"}${px.toFixed(1)},${py.toFixed(1)}`).join("");
-    svg.append(s("path", { class: "series-line", d, stroke: ser.color }));
-    return pts.map(([px, py]) => {
-      const dot = s("circle", { class: "series-dot", cx: px, cy: py, r: 3, fill: ser.color });
-      svg.append(dot);
-      return dot;
-    });
-  }) : null;
+  const dots = opts.line
+    ? series.map((ser) => {
+        const pts = categories.map((_, i) => [left + i * band + band / 2, y(ser.values[i] ?? 0)]);
+        const d = pts.map(([px, py], i) => `${i ? "L" : "M"}${px.toFixed(1)},${py.toFixed(1)}`).join("");
+        svg.append(s("path", { class: "series-line", d, stroke: ser.color }));
+        return pts.map(([px, py]) => {
+          const dot = s("circle", { class: "series-dot", cx: px, cy: py, r: 3, fill: ser.color });
+          svg.append(dot);
+          return dot;
+        });
+      })
+    : null;
 
   categories.forEach((cat, i) => {
     const gx = left + i * band + (band - groupW) / 2;
-    const bars = opts.line ? dots.map((d) => d[i]) : series.map((ser, j) => {
-      const v = ser.values[i] ?? 0;
-      const top = y(v);
-      const hgt = y(scale.min) - top;
-      if (hgt <= 0) return null;
-      const bar = s("path", { class: "bar", d: roundedTop(gx + j * (barW + 2), top, barW, hgt), fill: ser.color });
-      svg.append(bar);
-      return bar;
-    });
+    const bars = opts.line
+      ? dots.map((d) => d[i])
+      : series.map((ser, j) => {
+          const v = ser.values[i] ?? 0;
+          const top = y(v);
+          const hgt = y(scale.min) - top;
+          if (hgt <= 0) return null;
+          const bar = s("path", { class: "bar", d: roundedTop(gx + j * (barW + 2), top, barW, hgt), fill: ser.color });
+          svg.append(bar);
+          return bar;
+        });
     // Label every k-th day counting back from the last, so the newest day is labeled.
     if (opts.labelFilter ? opts.labelFilter(i) : (n - 1 - i) % labelEvery === 0) {
       svg.append(text(left + i * band + band / 2, TOP + PLOT_H + 15, opts.labels[i], { "text-anchor": "middle" }));
     }
-    const hit = s("rect", { class: "hit", x: left + i * band, y: TOP, width: band, height: PLOT_H, tabindex: "0",
-      "aria-label": `${opts.titles[i]}: ${series.map((ser) => `${ser.name} ${format(ser.values[i] ?? 0)}`).join(", ")}` });
+    const hit = s("rect", {
+      class: "hit",
+      x: left + i * band,
+      y: TOP,
+      width: band,
+      height: PLOT_H,
+      tabindex: "0",
+      "aria-label": `${opts.titles[i]}: ${series.map((ser) => `${ser.name} ${format(ser.values[i] ?? 0)}`).join(", ")}`,
+    });
     const rows = () => series.map((ser) => ({ name: ser.name, color: ser.color, value: format(ser.values[i] ?? 0) }));
     const enter = (cx, cy) => {
       bars.forEach((b) => b && (opts.line ? b.setAttribute("r", "5") : b.setAttribute("opacity", "0.75")));
       showTooltip(cx, cy, opts.titles[i], rows(), opts.notes?.[i] || []);
     };
-    const leave = () => { bars.forEach((b) => b && (opts.line ? b.setAttribute("r", "3") : b.removeAttribute("opacity"))); hideTooltip(); };
+    const leave = () => {
+      bars.forEach((b) => b && (opts.line ? b.setAttribute("r", "3") : b.removeAttribute("opacity")));
+      hideTooltip();
+    };
     hit.addEventListener("pointermove", (e) => enter(e.clientX, e.clientY));
     hit.addEventListener("pointerleave", leave);
-    hit.addEventListener("focus", () => { const r = hit.getBoundingClientRect(); enter(r.left + r.width / 2, r.top + 40); });
+    hit.addEventListener("focus", () => {
+      const r = hit.getBoundingClientRect();
+      enter(r.left + r.width / 2, r.top + 40);
+    });
     hit.addEventListener("blur", leave);
     svg.append(hit);
   });
   // Optional reference line (e.g. "chance"), drawn over the bars as a hairline.
   if (opts.reference) {
     const ry = y(opts.reference.value);
-    svg.insertBefore(s("line", { class: "reference", x1: left, x2: left + plotW, y1: ry, y2: ry }), svg.querySelector(".hit"));
-    svg.insertBefore(text(left + plotW, ry - 4, opts.reference.label, { "text-anchor": "end", class: "label" }), svg.querySelector(".hit"));
+    svg.insertBefore(
+      s("line", { class: "reference", x1: left, x2: left + plotW, y1: ry, y2: ry }),
+      svg.querySelector(".hit"),
+    );
+    svg.insertBefore(
+      text(left + plotW, ry - 4, opts.reference.label, { "text-anchor": "end", class: "label" }),
+      svg.querySelector(".hit"),
+    );
   }
   el.append(svg);
 }
@@ -197,8 +229,11 @@ export function lineChart(el, opts) {
   const [d0, d1] = opts.domain.map((d) => d.getTime());
   const x = (t) => left + ((t.getTime() - d0) / Math.max(1, d1 - d0)) * plotW;
   const y = (v) => TOP + PLOT_H - ((v - scale.min) / (scale.max - scale.min)) * PLOT_H;
-  const svg = s("svg", { viewBox: `0 0 ${width} ${TOP + PLOT_H + AXIS_H}`, role: "img",
-    "aria-label": opts.ariaLabel || "Line chart" });
+  const svg = s("svg", {
+    viewBox: `0 0 ${width} ${TOP + PLOT_H + AXIS_H}`,
+    role: "img",
+    "aria-label": opts.ariaLabel || "Line chart",
+  });
   yAxis(svg, scale, left, plotW, y, format);
 
   // x ticks at local midnights
@@ -209,16 +244,28 @@ export function lineChart(el, opts) {
   first.setDate(first.getDate() + 1);
   for (let t = new Date(first); t.getTime() <= d1; t.setDate(t.getDate() + stepDays)) {
     if (x(t) - left < 22 || left + plotW - x(t) < 18) continue; // keep clear of the y labels / edge
-    svg.append(text(x(t), TOP + PLOT_H + 15, t.toLocaleDateString([], { month: "short", day: "numeric" }),
-      { "text-anchor": "middle" }));
+    svg.append(
+      text(x(t), TOP + PLOT_H + 15, t.toLocaleDateString([], { month: "short", day: "numeric" }), {
+        "text-anchor": "middle",
+      }),
+    );
   }
 
   for (const ser of opts.series) {
     if (!ser.points.length) continue;
     const d = ser.points.map((p, i) => `${i ? "L" : "M"}${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
     // A dashed line means "projection" (forecasts only; never used for grids/axes).
-    svg.append(s("path", { d, fill: "none", stroke: ser.color, "stroke-width": 2,
-      "stroke-linejoin": "round", "stroke-linecap": "round", "stroke-dasharray": ser.dashed ? "6 5" : null }));
+    svg.append(
+      s("path", {
+        d,
+        fill: "none",
+        stroke: ser.color,
+        "stroke-width": 2,
+        "stroke-linejoin": "round",
+        "stroke-linecap": "round",
+        "stroke-dasharray": ser.dashed ? "6 5" : null,
+      }),
+    );
     if (ser.points.length === 1) {
       const p = ser.points[0];
       svg.append(s("circle", { cx: x(p.t), cy: y(p.v), r: 4, fill: ser.color }));
@@ -227,7 +274,8 @@ export function lineChart(el, opts) {
 
   // End labels only when they won't collide (otherwise the legend + tooltip carry it).
   if (opts.endLabels) {
-    const ends = opts.series.filter((ser) => ser.points.length)
+    const ends = opts.series
+      .filter((ser) => ser.points.length)
       .map((ser) => ({ ser, p: ser.points[ser.points.length - 1] }))
       .map((e) => ({ ...e, py: y(e.p.v) }))
       .sort((a, b) => a.py - b.py);
@@ -240,8 +288,9 @@ export function lineChart(el, opts) {
   }
 
   for (const m of opts.markers || []) {
-    svg.append(s("circle", { cx: x(m.t), cy: y(m.v), r: 4.5, fill: m.color,
-      stroke: "var(--surface-1)", "stroke-width": 2 }));
+    svg.append(
+      s("circle", { cx: x(m.t), cy: y(m.v), r: 4.5, fill: m.color, stroke: "var(--surface-1)", "stroke-width": 2 }),
+    );
   }
 
   // Crosshair + tooltip, snapping to the nearest data time.
@@ -250,12 +299,25 @@ export function lineChart(el, opts) {
   const cross = s("line", { class: "crosshair", y1: TOP, y2: TOP + PLOT_H, visibility: "hidden" });
   svg.append(cross);
   const dots = opts.series.map((ser) => {
-    const c = s("circle", { r: 4, fill: ser.color, stroke: "var(--surface-1)", "stroke-width": 2, visibility: "hidden" });
+    const c = s("circle", {
+      r: 4,
+      fill: ser.color,
+      stroke: "var(--surface-1)",
+      "stroke-width": 2,
+      visibility: "hidden",
+    });
     svg.append(c);
     return c;
   });
-  const overlay = s("rect", { class: "hit", x: left, y: TOP, width: plotW, height: PLOT_H, tabindex: "0",
-    "aria-label": `${opts.ariaLabel || "Chart"}. Use arrow keys to read values.` });
+  const overlay = s("rect", {
+    class: "hit",
+    x: left,
+    y: TOP,
+    width: plotW,
+    height: PLOT_H,
+    tabindex: "0",
+    "aria-label": `${opts.ariaLabel || "Chart"}. Use arrow keys to read values.`,
+  });
   svg.append(overlay);
   let index = times.length - 1;
 
@@ -290,7 +352,13 @@ export function lineChart(el, opts) {
     const notes = (opts.markers || []).filter((m) => Math.abs(m.t.getTime() - t) <= tolerance).map((m) => m.note);
     const rect = svg.getBoundingClientRect();
     const scaleX = rect.width / width;
-    showTooltip(clientX ?? rect.left + px * scaleX, clientY ?? rect.top + 30, opts.titleFormat(new Date(t)), rows, notes);
+    showTooltip(
+      clientX ?? rect.left + px * scaleX,
+      clientY ?? rect.top + 30,
+      opts.titleFormat(new Date(t)),
+      rows,
+      notes,
+    );
   };
   const hide = () => {
     cross.setAttribute("visibility", "hidden");
@@ -305,7 +373,8 @@ export function lineChart(el, opts) {
     let hi = times.length - 1;
     while (hi - lo > 1) {
       const mid = (lo + hi) >> 1;
-      if (times[mid] < t) lo = mid; else hi = mid;
+      if (times[mid] < t) lo = mid;
+      else hi = mid;
     }
     showAt(Math.abs(times[lo] - t) <= Math.abs(times[hi] - t) ? lo : hi, e.clientX, e.clientY);
   });
@@ -331,23 +400,61 @@ export function chartCard(spec) {
   const body = h("div", { class: "chart-body" });
   const tableWrap = h("div", { class: "table-wrap", hidden: true });
   const toggle = h("button", { type: "button", class: "chart-toggle", "aria-pressed": "false", text: "Table" });
-  const legend = spec.legend && spec.legend.length > 1
-    ? h("ul", { class: "legend" }, spec.legend.map((item) => {
-      const key = h("span", { class: item.kind === "line" ? "key-line" : "key-rect" });
-      key.style.background = item.color;
-      return h("li", {}, key, h("span", { text: item.name }));
-    }))
-    : null;
-  const card = h("section", { class: "chart-card", "aria-label": spec.title },
-    h("div", { class: "chart-head" },
-      h("div", {}, h("h3", { class: "chart-title", text: spec.title }),
-        spec.sub ? h("p", { class: "chart-sub", text: spec.sub }) : null),
-      toggle),
-    legend, body, tableWrap);
+  const legend =
+    spec.legend && spec.legend.length > 1
+      ? h(
+          "ul",
+          { class: "legend" },
+          spec.legend.map((item) => {
+            const key = h("span", { class: item.kind === "line" ? "key-line" : "key-rect" });
+            key.style.background = item.color;
+            return h("li", {}, key, h("span", { text: item.name }));
+          }),
+        )
+      : null;
+  const card = h(
+    "section",
+    { class: "chart-card", "aria-label": spec.title },
+    h(
+      "div",
+      { class: "chart-head" },
+      h(
+        "div",
+        {},
+        h("h3", { class: "chart-title", text: spec.title }),
+        spec.sub ? h("p", { class: "chart-sub", text: spec.sub }) : null,
+      ),
+      toggle,
+    ),
+    legend,
+    body,
+    tableWrap,
+  );
 
-  const table = h("table", { class: "data-table" },
-    h("thead", {}, h("tr", {}, spec.table.columns.map((c) => h("th", { scope: "col", text: c })))),
-    h("tbody", {}, spec.table.rows.map((row) => h("tr", {}, row.map((cell) => h("td", { text: String(cell) }))))));
+  const table = h(
+    "table",
+    { class: "data-table" },
+    h(
+      "thead",
+      {},
+      h(
+        "tr",
+        {},
+        spec.table.columns.map((c) => h("th", { scope: "col", text: c })),
+      ),
+    ),
+    h(
+      "tbody",
+      {},
+      spec.table.rows.map((row) =>
+        h(
+          "tr",
+          {},
+          row.map((cell) => h("td", { text: String(cell) })),
+        ),
+      ),
+    ),
+  );
   tableWrap.append(table);
   toggle.addEventListener("click", () => {
     const showTable = tableWrap.hidden;

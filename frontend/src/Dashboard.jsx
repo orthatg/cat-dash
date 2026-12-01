@@ -5,7 +5,14 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { chartCard } from "../js/charts.js";
 import { readUpdated } from "../js/readouts.js";
 import {
-  AttentionBar, CatCard, CleaningCard, DrawerCard, ErrorsBanner, GapsTile, LitterCard, MealsTile,
+  AttentionBar,
+  CatCard,
+  CleaningCard,
+  DrawerCard,
+  ErrorsBanner,
+  GapsTile,
+  LitterCard,
+  MealsTile,
 } from "./Cards.jsx";
 import { catToken } from "./derive.js";
 import { historyCharts } from "./historyCharts.js";
@@ -21,10 +28,17 @@ function Header({ live, status, now, badge, extra }) {
     <header className="bar">
       <h1>Cat Dash</h1>
       {badge}
-      <span className="today">{new Date(now).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}</span>
-      {updated && <span className="today updated" data-stale={String(updated.stale)}>{updated.text}</span>}
+      <span className="today">
+        {new Date(now).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}
+      </span>
+      {updated && (
+        <span className="today updated" data-stale={String(updated.stale)}>
+          {updated.text}
+        </span>
+      )}
       <span className="live" data-state={live} role="status">
-        <span className="live-dot" aria-hidden="true" /><span className="live-text">{LIVE_TEXT[live]}</span>
+        <span className="live-dot" aria-hidden="true" />
+        <span className="live-text">{LIVE_TEXT[live]}</span>
       </span>
       {extra}
     </header>
@@ -34,9 +48,16 @@ function Header({ live, status, now, badge, extra }) {
 function History({ dash, readouts }) {
   const { history, days, setDays, historyLoading, catColors, feederColors, feederCats } = dash;
   const { facts, gaps, meals } = readouts;
-  const builders = useMemo(() => (history
-    ? historyCharts(history, days, { catColors, feederColors, feederCats }).map((spec) => ({ key: spec.title, build: () => chartCard(spec) }))
-    : []), [history, days, catColors, feederColors, feederCats]);
+  const builders = useMemo(
+    () =>
+      history
+        ? historyCharts(history, days, { catColors, feederColors, feederCats }).map((spec) => ({
+            key: spec.title,
+            build: () => chartCard(spec),
+          }))
+        : [],
+    [history, days, catColors, feederColors, feederCats],
+  );
   const loading = historyLoading ? " loading" : "";
   return (
     <details className="more">
@@ -44,15 +65,21 @@ function History({ dash, readouts }) {
         <span className="more-label">History</span>
         <span className="facts">
           {facts.map((fact, i) => (
-            <span key={i} className="fact">{fact.map((part, j) => (part.strong ? <strong key={j}>{part.text}</strong> : part.text))}</span>
+            <span key={i} className="fact">
+              {fact.map((part, j) => (part.strong ? <strong key={j}>{part.text}</strong> : part.text))}
+            </span>
           ))}
         </span>
       </summary>
       <div className="more-bar">
-        <span className="more-bar-label" id="range-label">Last</span>
+        <span className="more-bar-label" id="range-label">
+          Last
+        </span>
         <span className="range" role="radiogroup" aria-labelledby="range-label">
           {RANGES.map((d) => (
-            <button key={d} type="button" role="radio" aria-checked={d === days} onClick={() => setDays(d)}>{d}d</button>
+            <button key={d} type="button" role="radio" aria-checked={d === days} onClick={() => setDays(d)}>
+              {d}d
+            </button>
           ))}
         </span>
       </div>
@@ -61,7 +88,9 @@ function History({ dash, readouts }) {
         {history && <MealsTile meals={meals} catColors={catColors} />}
       </div>
       <div className={`charts${loading}`}>
-        {builders.map((b) => <ImperativeNode key={b.key} build={b.build} />)}
+        {builders.map((b) => (
+          <ImperativeNode key={b.key} build={b.build} />
+        ))}
       </div>
     </details>
   );
@@ -113,19 +142,23 @@ export function Dashboard({ badge, headerExtra, children }) {
   return (
     <div className="viz-root" ref={root}>
       <Header live={dash.live} status={status} now={now} badge={badge} extra={headerExtra} />
-      {attention
-        ? <AttentionBar readout={attention} catColors={catColors} />
-        : (
-          <section className="attention" data-level="ok" aria-label="What needs you" aria-live="polite">
-            <div className="calm"><p>Checking the devices…</p></div>
-          </section>
-        )}
+      {attention ? (
+        <AttentionBar readout={attention} catColors={catColors} />
+      ) : (
+        <section className="attention" data-level="ok" aria-label="What needs you" aria-live="polite">
+          <div className="calm">
+            <p>Checking the devices…</p>
+          </div>
+        </section>
+      )}
       <ErrorsBanner messages={errors} />
       <main>
         <div className="hero" aria-label="Litter box and cleaning">
-          {status
-            ? <HeroCards litterBoxes={litterBoxes} cleaning={cleaning} catColors={catColors} />
-            : <p className="muted">Loading…</p>}
+          {status ? (
+            <HeroCards litterBoxes={litterBoxes} cleaning={cleaning} catColors={catColors} />
+          ) : (
+            <p className="muted">Loading…</p>
+          )}
         </div>
         <div className="cats" aria-label="Cats">
           {status && <CatCards cats={cats} catColors={catColors} />}

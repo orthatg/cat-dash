@@ -6,17 +6,43 @@ import { DataSourceProvider } from "./data/source.js";
 import { useDashboard } from "./useDashboard.js";
 
 const box = (over = {}) => ({
-  device_id: "box", name: "Box", online: true, powered_on: true, status_code: "RDY", waste_drawer_percent: 40,
-  waste_drawer_full: false, sleeping: false, cats: [{ name: "Zora", weight_lbs: 5 }],
-  last_clean_cycle_at: "2026-11-30T10:00:00Z", last_cat_detected_at: "2026-11-30T09:55:00Z", last_emptied_at: null,
-  updated_at: "2026-11-30T10:01:00Z", ...over,
+  device_id: "box",
+  name: "Box",
+  online: true,
+  powered_on: true,
+  status_code: "RDY",
+  waste_drawer_percent: 40,
+  waste_drawer_full: false,
+  sleeping: false,
+  cats: [{ name: "Zora", weight_lbs: 5 }],
+  last_clean_cycle_at: "2026-11-30T10:00:00Z",
+  last_cat_detected_at: "2026-11-30T09:55:00Z",
+  last_emptied_at: null,
+  updated_at: "2026-11-30T10:01:00Z",
+  ...over,
 });
-const feeder = { device_id: "f1", name: "Octavius", online: true, food_low: false, next_feed_at: null, last_feed_at: null, today_eat_count: 0, updated_at: "2026-11-30T10:01:00Z" };
+const feeder = {
+  device_id: "f1",
+  name: "Octavius",
+  online: true,
+  food_low: false,
+  next_feed_at: null,
+  last_feed_at: null,
+  today_eat_count: 0,
+  updated_at: "2026-11-30T10:01:00Z",
+};
 const status = (over = {}) => ({ litter_boxes: [box(over)], feeders: [feeder], errors: {}, configured: {} });
 
 /** A history for `days` that says which range it is. */
 const historyFor = (days) => ({
-  litter: [{ box: box(), daily: [], drawer: { levels: [], emptied: [] }, cats: [{ date: "2026-11-01", cat: "Zora", visits: 4 }] }],
+  litter: [
+    {
+      box: box(),
+      daily: [],
+      drawer: { levels: [], emptied: [] },
+      cats: [{ date: "2026-11-01", cat: "Zora", visits: 4 }],
+    },
+  ],
   feeds: [{ feeder, daily: [], visits: [{ date: "2026-11-01", pet_name: "Maui", visits: 2, eating_seconds: 600 }] }],
   insights: { cats: [], days },
 });
@@ -26,9 +52,14 @@ function memorySource() {
   let emit = () => {};
   const source = {
     subscribe: vi.fn((onStatus, onState) => {
-      emit = (s) => { onStatus(s); onState("live"); };
+      emit = (s) => {
+        onStatus(s);
+        onState("live");
+      };
       onState("connecting");
-      return () => { emit = () => {}; };
+      return () => {
+        emit = () => {};
+      };
     }),
     history: vi.fn(async (_status, days) => historyFor(days)),
     roomba: vi.fn(async () => ({ name: "Geoffrey", state: "docked", fetched_at: new Date().toISOString() })),
@@ -40,7 +71,9 @@ function memorySource() {
 function setup(source = memorySource()) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const wrapper = ({ children }) => (
-    <QueryClientProvider client={client}><DataSourceProvider source={source}>{children}</DataSourceProvider></QueryClientProvider>
+    <QueryClientProvider client={client}>
+      <DataSourceProvider source={source}>{children}</DataSourceProvider>
+    </QueryClientProvider>
   );
   return { source, ...renderHook(() => useDashboard(), { wrapper }) };
 }
@@ -75,9 +108,13 @@ describe("useDashboard", () => {
     const source = memorySource();
     /** @type {(v: unknown) => void} */
     let finishSlow = () => {};
-    source.history.mockImplementation((_s, days) => (days === 30
-      ? new Promise((resolve) => { finishSlow = () => resolve(historyFor(30)); })
-      : Promise.resolve(historyFor(days))));
+    source.history.mockImplementation((_s, days) =>
+      days === 30
+        ? new Promise((resolve) => {
+            finishSlow = () => resolve(historyFor(30));
+          })
+        : Promise.resolve(historyFor(days)),
+    );
     const { result } = setup(source);
     source.push(status());
     act(() => result.current.setDays(7));
@@ -116,7 +153,10 @@ describe("useDashboard", () => {
     expect(result.current.feederCats).toEqual({ f1: ["Maui"] });
     expect(result.current.catColors).toEqual({ Maui: "var(--series-1)", Zora: "var(--series-2)" });
     expect(result.current.feederColors).toEqual({ f1: "var(--series-1)" });
-    expect(result.current.catStats).toMatchObject({ Maui: { usualEatMin: 10 }, Zora: { litterToday: 0, usualLitter: 4 } });
+    expect(result.current.catStats).toMatchObject({
+      Maui: { usualEatMin: 10 },
+      Zora: { litterToday: 0, usualLitter: 4 },
+    });
   });
 
   describe("Roomba", () => {

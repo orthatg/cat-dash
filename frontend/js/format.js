@@ -40,8 +40,13 @@ export function dayClock(value) {
   const startOf = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const dayDiff = Math.round((startOf(d) - startOf(today)) / DAY);
   const label =
-    dayDiff === 0 ? "Today" : dayDiff === 1 ? "Tomorrow" : dayDiff === -1 ? "Yesterday"
-      : d.toLocaleDateString([], { weekday: "short" });
+    dayDiff === 0
+      ? "Today"
+      : dayDiff === 1
+        ? "Tomorrow"
+        : dayDiff === -1
+          ? "Yesterday"
+          : d.toLocaleDateString([], { weekday: "short" });
   return `${label} ${clock(d)}`;
 }
 
@@ -86,12 +91,14 @@ export function portionsToCups(portions) {
 export function cups(portions) {
   const c = portionsToCups(portions);
   if (c == null) return "—";
-  return `${number(c, 2)} cup${c === 1 ? "" : "s"}`;  // "0.33 cups"
+  return `${number(c, 2)} cup${c === 1 ? "" : "s"}`; // "0.33 cups"
 }
 
 export function titleCase(text) {
   if (!text) return "";
-  return text.toLowerCase().replace(/(^|[\s_])([a-z])/g, (_, sep, ch) => `${sep === "_" ? " " : sep}${ch.toUpperCase()}`);
+  return text
+    .toLowerCase()
+    .replace(/(^|[\s_])([a-z])/g, (_, sep, ch) => `${sep === "_" ? " " : sep}${ch.toUpperCase()}`);
 }
 
 export function plural(count, word) {
