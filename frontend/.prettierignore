@@ -1,0 +1,5 @@
+dist/
+public/
+package-lock.json
+# Saved device history (data, not code)
+demo/snapshot.json

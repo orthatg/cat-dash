@@ -16,8 +16,15 @@ export const cardMemo = (Card) => memo(Card, (prev, next) => replaceEqualDeep(pr
 export function Pictogram({ name, size = 20, label }) {
   return (
     <svg
-      viewBox="0 0 24 24" width={size} height={size} className={`picto picto-${name}`}
-      fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      className={`picto picto-${name}`}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
       {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": "true" })}
       dangerouslySetInnerHTML={{ __html: ICONS[name] || "" }} // static, trusted markup only
     />
@@ -32,13 +39,18 @@ export function CatAvatar({ name, color, size = 32, image = size }) {
   const [missing, setMissing] = useState(false);
   return (
     <span
-      className={`avatar${missing ? " no-photo" : ""}`} aria-hidden="true"
+      className={`avatar${missing ? " no-photo" : ""}`}
+      aria-hidden="true"
       style={{ "--ring": color || "var(--ink-3)", width: size, height: size }}
     >
       {name && !missing && (
         <img
-          src={`assets/cats/${encodeURIComponent(name.toLowerCase())}.jpg`} alt="" loading="lazy" decoding="async"
-          style={{ width: image, height: image }} onError={() => setMissing(true)}
+          src={`assets/cats/${encodeURIComponent(name.toLowerCase())}.jpg`}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          style={{ width: image, height: image }}
+          onError={() => setMissing(true)}
         />
       )}
     </span>
@@ -62,7 +74,11 @@ export function Ring({ size, r, width, p, cls, label, mark, style }) {
     <svg className={`ring ${cls || ""}`} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label} style={style}>
       <circle className="ring-track" cx={mid} cy={mid} r={r} strokeWidth={width} />
       <circle
-        className="ring-fill" cx={mid} cy={mid} r={r} strokeWidth={width}
+        className="ring-fill"
+        cx={mid}
+        cy={mid}
+        r={r}
+        strokeWidth={width}
         strokeDasharray={`${(Math.max(0, Math.min(1, p)) * c).toFixed(1)} ${c.toFixed(1)}`}
         transform={`rotate(-90 ${mid} ${mid})`}
       />

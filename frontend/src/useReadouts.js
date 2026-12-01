@@ -5,7 +5,15 @@
 
 import { useMemo } from "react";
 import {
-  readAttention, readCats, readCleaning, readDrawer, readErrors, readGaps, readLitter, readMeals, readPatterns,
+  readAttention,
+  readCats,
+  readCleaning,
+  readDrawer,
+  readErrors,
+  readGaps,
+  readLitter,
+  readMeals,
+  readPatterns,
 } from "../js/readouts.js";
 import { byName } from "./data/source.js";
 

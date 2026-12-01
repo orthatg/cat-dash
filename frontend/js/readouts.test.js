@@ -2,9 +2,23 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { FEEDERS, SCENARIOS, roombaJson, scenario, statusJson } from "../demo/model.js";
 import {
-  CLEAN_OVERDUE_MIN, CLEAN_WAIT_MIN, DRAWER_FULL_PERCENT, HOPPER_LOW_PERCENT, STALE_MIN,
-  cycleState, drawerLevel, readAttention, readCats, readCleaning, readDrawer, readErrors, readGaps,
-  readLitter, readMeals, readPatterns, readUpdated,
+  CLEAN_OVERDUE_MIN,
+  CLEAN_WAIT_MIN,
+  DRAWER_FULL_PERCENT,
+  HOPPER_LOW_PERCENT,
+  STALE_MIN,
+  cycleState,
+  drawerLevel,
+  readAttention,
+  readCats,
+  readCleaning,
+  readDrawer,
+  readErrors,
+  readGaps,
+  readLitter,
+  readMeals,
+  readPatterns,
+  readUpdated,
 } from "./readouts.js";
 
 /** @typedef {import("./types.js").LitterBox} LitterBox */
@@ -37,12 +51,15 @@ function readScenario(/** @type {string} */ id) {
     roomba = { phase: "ok", data: roombaJson(s, NOW), failure: null };
   } catch (err) {
     const e = /** @type {{ status: number }} */ (err);
-    roomba = e.status === 503
-      ? { phase: "unconfigured", data: null, failure: null }
-      : { phase: "error", data: null, failure: { status: e.status } };
+    roomba =
+      e.status === 503
+        ? { phase: "unconfigured", data: null, failure: null }
+        : { phase: "error", data: null, failure: { status: e.status } };
   }
   /** @type {Record<string, string[]>} */
-  const feederCats = Object.fromEntries(status.feeders.map((f) => [f.device_id, [FEEDERS[/** @type {keyof FEEDERS} */ (f.name)]]]));
+  const feederCats = Object.fromEntries(
+    status.feeders.map((f) => [f.device_id, [FEEDERS[/** @type {keyof FEEDERS} */ (f.name)]]]),
+  );
   const box = status.litter_boxes[0];
   return {
     attention: readAttention({ status, roomba: roomba.data, feederCats }, NOW),
@@ -65,7 +82,11 @@ const expectations = {
     expect(r.attention.calm).toMatch(/^Next: empty the drawer by /);
     expect(r.drawer).toMatchObject({ level: "ok", kicker: "Empty by" });
     expect(r.litter).toMatchObject({ level: "good", word: "Good", fill: 0.7 });
-    expect(r.cleaning.box).toMatchObject({ kind: "ok", title: "Cleaned 48\u00a0min\u00a0ago", sub: "After Zora's visit" });
+    expect(r.cleaning.box).toMatchObject({
+      kind: "ok",
+      title: "Cleaned 48\u00a0min\u00a0ago",
+      sub: "After Zora's visit",
+    });
     expect(r.cleaning.roomba).toMatchObject({ kind: "ok", label: "Roomba · Geoffrey" });
     expect(r.errors).toEqual([]);
     expect(r.updated?.stale).toBe(false);
@@ -84,7 +105,12 @@ const expectations = {
   },
   "litter-refill": (r) => {
     expect(titles(r)).toEqual(["Litter needs a refill"]);
-    expect(r.litter).toMatchObject({ word: "Needs refill", low: true, fill: 0.3, tubLabel: "Litter is low and needs a refill" });
+    expect(r.litter).toMatchObject({
+      word: "Needs refill",
+      low: true,
+      fill: 0.3,
+      tubLabel: "Litter is low and needs a refill",
+    });
   },
   "litter-empty": (r) => {
     expect(titles(r)).toEqual(["Out of litter"]);
@@ -123,7 +149,9 @@ const expectations = {
   "feeder-blocked": (r) => {
     expect(titles(r)).toEqual(["Maui's feeder is blocked"]);
     expect(r.attention.items[0]).toMatchObject({ cat: "Maui", icon: "bowlEmpty" });
-    expect(r.attention.items[0].hint).toMatch(/^Octavius reports foreign objects in the food outlet\. Clear it before /);
+    expect(r.attention.items[0].hint).toMatch(
+      /^Octavius reports foreign objects in the food outlet\. Clear it before /,
+    );
     expect(r.cats.find((c) => c.name === "Maui")).toMatchObject({ blocked: true });
     expect(r.cats.find((c) => c.name === "Zora")).toMatchObject({ blocked: false });
   },
@@ -134,7 +162,11 @@ const expectations = {
     expect(r.cleaning.roomba).toMatchObject({ kind: "warning", short: "Docked · bin full" });
   },
   "roomba-stuck": (r) => {
-    expect(r.attention.items[0]).toMatchObject({ level: "critical", title: "Roomba is stuck", hint: "Left wheel is stuck" });
+    expect(r.attention.items[0]).toMatchObject({
+      level: "critical",
+      title: "Roomba is stuck",
+      hint: "Left wheel is stuck",
+    });
     expect(r.cleaning.roomba).toMatchObject({ kind: "critical", title: "Stuck" });
   },
   "roomba-cleaning": (r) => {
@@ -152,8 +184,15 @@ const expectations = {
   everything: (r) => {
     const levels = r.attention.items.map((i) => i.level);
     expect(levels).toEqual([...levels].sort((a, b) => (a === b ? 0 : a === "critical" ? -1 : 1)));
-    expect(titles(r)).toEqual(expect.arrayContaining(
-      ["Waste drawer is full (100%)", "Out of litter", "Roomba is stuck", "Maui's feeder is blocked", "Roomba bin is full"]));
+    expect(titles(r)).toEqual(
+      expect.arrayContaining([
+        "Waste drawer is full (100%)",
+        "Out of litter",
+        "Roomba is stuck",
+        "Maui's feeder is blocked",
+        "Roomba bin is full",
+      ]),
+    );
   },
 };
 
@@ -171,11 +210,20 @@ describe("demo scenarios", () => {
 /** A healthy litter box, cleaned after the last visit; override what a test needs. @returns {LitterBox} */
 function makeBox(/** @type {Partial<LitterBox>} */ over = {}) {
   return {
-    device_id: "box", name: "Box", online: true, powered_on: true, status_code: "RDY",
-    waste_drawer_percent: 40, waste_drawer_full: false, waste_drawer_state: "partial",
-    litter_level_state: "OPTIMAL", sleeping: false,
-    last_cat_detected_at: ago(60), last_clean_cycle_at: ago(50),
-    drawer_usual_empty_percent: 87, drawer_needs_emptying_at: ahead(2 * 24 * 60),
+    device_id: "box",
+    name: "Box",
+    online: true,
+    powered_on: true,
+    status_code: "RDY",
+    waste_drawer_percent: 40,
+    waste_drawer_full: false,
+    waste_drawer_state: "partial",
+    litter_level_state: "OPTIMAL",
+    sleeping: false,
+    last_cat_detected_at: ago(60),
+    last_clean_cycle_at: ago(50),
+    drawer_usual_empty_percent: 87,
+    drawer_needs_emptying_at: ahead(2 * 24 * 60),
     updated_at: ago(1),
     ...over,
   };
@@ -183,11 +231,21 @@ function makeBox(/** @type {Partial<LitterBox>} */ over = {}) {
 
 /** @returns {Feeder} */
 function makeFeeder(/** @type {Partial<Feeder>} */ over = {}) {
-  return { device_id: "f1", name: "Octavius", online: true, food_low: false, next_feed_at: ahead(180), problems: [], updated_at: ago(1), ...over };
+  return {
+    device_id: "f1",
+    name: "Octavius",
+    online: true,
+    food_low: false,
+    next_feed_at: ahead(180),
+    problems: [],
+    updated_at: ago(1),
+    ...over,
+  };
 }
 
 describe("clean cycle timing", () => {
-  const visited = (/** @type {number} */ minutes) => makeBox({ last_cat_detected_at: ago(minutes), last_clean_cycle_at: ago(300) });
+  const visited = (/** @type {number} */ minutes) =>
+    makeBox({ last_cat_detected_at: ago(minutes), last_clean_cycle_at: ago(300) });
 
   test(`waits ${CLEAN_WAIT_MIN} min after a visit, counting down`, () => {
     expect(cycleState(visited(3), NOW)).toMatchObject({ kind: "waiting", minutesLeft: CLEAN_WAIT_MIN - 3 });
@@ -200,27 +258,33 @@ describe("clean cycle timing", () => {
   });
   test(`overdue after ${CLEAN_OVERDUE_MIN} min`, () => {
     expect(cycleState(visited(CLEAN_OVERDUE_MIN + 1), NOW).kind).toBe("overdue");
-    expect(readAttention({ status: { litter_boxes: [visited(CLEAN_OVERDUE_MIN + 1)], feeders: [] } }, NOW).items[0].title)
-      .toBe("Clean cycle didn't run");
+    expect(
+      readAttention({ status: { litter_boxes: [visited(CLEAN_OVERDUE_MIN + 1)], feeders: [] } }, NOW).items[0].title,
+    ).toBe("Clean cycle didn't run");
   });
   test("an overdue clean isn't flagged in sleep mode or behind a full drawer", () => {
     const asleep = makeBox({ last_cat_detected_at: ago(60), last_clean_cycle_at: ago(300), sleeping: true });
     expect(readAttention({ status: { litter_boxes: [asleep], feeders: [] } }, NOW).items).toEqual([]);
     expect(readCleaning(asleep, null, NOW).box?.sub).toMatch(/ · sleep mode$/);
     const full = makeBox({ last_cat_detected_at: ago(60), last_clean_cycle_at: ago(300), waste_drawer_percent: 100 });
-    expect(readAttention({ status: { litter_boxes: [full], feeders: [] } }, NOW).items.map((i) => i.title))
-      .toEqual(["Waste drawer is full (100%)"]);
+    expect(readAttention({ status: { litter_boxes: [full], feeders: [] } }, NOW).items.map((i) => i.title)).toEqual([
+      "Waste drawer is full (100%)",
+    ]);
   });
   test("cleaned since the last visit, or nothing on record", () => {
     expect(cycleState(makeBox(), NOW).kind).toBe("clean");
     expect(cycleState(makeBox({ last_cat_detected_at: null, last_clean_cycle_at: null }), NOW).kind).toBe("unknown");
-    expect(readCleaning(makeBox({ last_cat_detected_at: null, last_clean_cycle_at: null }), null, NOW).box?.title).toBe("No clean yet");
+    expect(readCleaning(makeBox({ last_cat_detected_at: null, last_clean_cycle_at: null }), null, NOW).box?.title).toBe(
+      "No clean yet",
+    );
   });
 });
 
 describe("waste drawer", () => {
   test(`full at ${DRAWER_FULL_PERCENT}%`, () => {
-    expect(drawerLevel(makeBox({ waste_drawer_percent: DRAWER_FULL_PERCENT - 1, drawer_usual_empty_percent: null }), NOW)).toBe("ok");
+    expect(
+      drawerLevel(makeBox({ waste_drawer_percent: DRAWER_FULL_PERCENT - 1, drawer_usual_empty_percent: null }), NOW),
+    ).toBe("ok");
     expect(drawerLevel(makeBox({ waste_drawer_percent: DRAWER_FULL_PERCENT }), NOW)).toBe("full");
   });
   test("full when the box says so, whatever the level", () => {
@@ -237,11 +301,16 @@ describe("waste drawer", () => {
     expect(readDrawer(makeBox({ drawer_usual_empty_percent: null }), NOW).mark).toBeNull();
   });
   test("without a forecast it says how full it is", () => {
-    expect(readDrawer(makeBox({ drawer_needs_emptying_at: null, waste_drawer_percent: 30 }), NOW))
-      .toMatchObject({ kicker: "Waste drawer", when: "30% full" });
+    expect(readDrawer(makeBox({ drawer_needs_emptying_at: null, waste_drawer_percent: 30 }), NOW)).toMatchObject({
+      kicker: "Waste drawer",
+      when: "30% full",
+    });
   });
   test("DF1 / DF2 warn before the level does", () => {
-    const items = readAttention({ status: { litter_boxes: [makeBox({ status_code: "DF1" })], feeders: [] } }, NOW).items;
+    const items = readAttention(
+      { status: { litter_boxes: [makeBox({ status_code: "DF1" })], feeders: [] } },
+      NOW,
+    ).items;
     expect(items.map((i) => i.title)).toEqual(["Waste drawer is almost full"]);
   });
 });
@@ -268,65 +337,135 @@ describe("litter and hopper", () => {
 describe("feeders", () => {
   test("a problem code and a device message fold into one item", () => {
     const f = makeFeeder({ problems: ["dispenser_blocked", "device_error:Foreign objects"] });
-    const items = readAttention({ status: { litter_boxes: [], feeders: [f] }, feederCats: { f1: ["Maui"] } }, NOW).items;
+    const items = readAttention(
+      { status: { litter_boxes: [], feeders: [f] }, feederCats: { f1: ["Maui"] } },
+      NOW,
+    ).items;
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ title: "Maui's feeder is blocked", cat: "Maui" });
   });
   test("a feeder shared by two cats is named by the feeder", () => {
-    const items = readAttention({ status: { litter_boxes: [], feeders: [makeFeeder({ food_low: true })] }, feederCats: { f1: ["Maui", "Zora"] } }, NOW).items;
+    const items = readAttention(
+      { status: { litter_boxes: [], feeders: [makeFeeder({ food_low: true })] }, feederCats: { f1: ["Maui", "Zora"] } },
+      NOW,
+    ).items;
     expect(items[0]).toMatchObject({ title: "Octavius feeder is low on food", cat: null });
   });
 });
 
 describe("cats", () => {
   test("feeder cats first in feeder order, then litter-only cats by name", () => {
-    const box = makeBox({ cats: [{ name: "Zora", weight_lbs: 5 }, { name: "Biscuit", weight_lbs: 9 }, { name: "Maui", weight_lbs: 14 }] });
-    const cats = readCats({ boxes: [box], feeders: [makeFeeder({ device_id: "a" }), makeFeeder({ device_id: "b" })],
-      feederCats: { a: ["Zora"], b: ["Maui"] }, catStats: {} });
+    const box = makeBox({
+      cats: [
+        { name: "Zora", weight_lbs: 5 },
+        { name: "Biscuit", weight_lbs: 9 },
+        { name: "Maui", weight_lbs: 14 },
+      ],
+    });
+    const cats = readCats({
+      boxes: [box],
+      feeders: [makeFeeder({ device_id: "a" }), makeFeeder({ device_id: "b" })],
+      feederCats: { a: ["Zora"], b: ["Maui"] },
+      catStats: {},
+    });
     expect(cats.map((c) => c.name)).toEqual(["Zora", "Maui", "Biscuit"]);
   });
   test("rings compare today with the usual day", () => {
-    const [cat] = readCats({ boxes: [], feeders: [makeFeeder({ today_eat_seconds: 600 })], feederCats: { f1: ["Maui"] },
-      catStats: { Maui: { usualEatMin: 20, litterToday: 1, usualLitter: 2 } } });
+    const [cat] = readCats({
+      boxes: [],
+      feeders: [makeFeeder({ today_eat_seconds: 600 })],
+      feederCats: { f1: ["Maui"] },
+      catStats: { Maui: { usualEatMin: 20, litterToday: 1, usualLitter: 2 } },
+    });
     expect(cat.eat).toMatchObject({ value: "10", p: 0.5, label: "10 minutes eating today, of about 20 usually" });
     expect(cat.litter).toMatchObject({ value: "1", unit: "visit", p: 0.5 });
   });
   test("eating time isn't split between cats sharing a feeder", () => {
-    const cats = readCats({ boxes: [], feeders: [makeFeeder({ today_eat_seconds: 600 })], feederCats: { f1: ["Maui", "Zora"] }, catStats: {} });
+    const cats = readCats({
+      boxes: [],
+      feeders: [makeFeeder({ today_eat_seconds: 600 })],
+      feederCats: { f1: ["Maui", "Zora"] },
+      catStats: {},
+    });
     expect(cats.map((c) => c.eat.value)).toEqual(["—", "—"]);
   });
 });
 
 describe("header", () => {
   test(`reports go stale after ${STALE_MIN} min`, () => {
-    expect(readUpdated({ litter_boxes: [makeBox({ updated_at: ago(STALE_MIN) })], feeders: [] }, NOW)?.stale).toBe(false);
-    expect(readUpdated({ litter_boxes: [makeBox({ updated_at: ago(STALE_MIN + 1) })], feeders: [] }, NOW)?.stale).toBe(true);
+    expect(readUpdated({ litter_boxes: [makeBox({ updated_at: ago(STALE_MIN) })], feeders: [] }, NOW)?.stale).toBe(
+      false,
+    );
+    expect(readUpdated({ litter_boxes: [makeBox({ updated_at: ago(STALE_MIN + 1) })], feeders: [] }, NOW)?.stale).toBe(
+      true,
+    );
     expect(readUpdated({ litter_boxes: [], feeders: [] }, NOW)).toBeNull();
   });
   test("an unconfigured Roomba isn't an error", () => {
-    expect(readErrors({ litter_boxes: [], feeders: [], configured: { roomba: false, petlibro: false } }))
-      .toEqual(["Petlibro isn't configured (see backend/README.md)."]);
+    expect(readErrors({ litter_boxes: [], feeders: [], configured: { roomba: false, petlibro: false } })).toEqual([
+      "Petlibro isn't configured (see backend/README.md).",
+    ]);
   });
 });
 
 describe("history", () => {
   const insights = {
     cats: [
-      { name: "Maui", litter_gaps: { median_hours: 9.5, p25_hours: 0.5, p75_hours: 14,
-        histogram: [{ from_hours: 0, to_hours: 4, count: 1 }, { from_hours: 4, to_hours: null, count: 3 }] },
-      meal_timing: { after_meal: [{ within_minutes: 15, share: 0.3, chance: 0.1 }],
-        offsets: { bin_minutes: 30, expected_per_bin: 2, bins: [{ from_minutes: -60, count: 1 }, { from_minutes: 0, count: 6 }] } } },
-      { name: "Zora", litter_gaps: null, meal_timing: { after_meal: [{ within_minutes: 15, share: 0.2, chance: 0.1 }],
-        offsets: { bin_minutes: 30, expected_per_bin: 1, bins: [] } } },
+      {
+        name: "Maui",
+        litter_gaps: {
+          median_hours: 9.5,
+          p25_hours: 0.5,
+          p75_hours: 14,
+          histogram: [
+            { from_hours: 0, to_hours: 4, count: 1 },
+            { from_hours: 4, to_hours: null, count: 3 },
+          ],
+        },
+        meal_timing: {
+          after_meal: [{ within_minutes: 15, share: 0.3, chance: 0.1 }],
+          offsets: {
+            bin_minutes: 30,
+            expected_per_bin: 2,
+            bins: [
+              { from_minutes: -60, count: 1 },
+              { from_minutes: 0, count: 6 },
+            ],
+          },
+        },
+      },
+      {
+        name: "Zora",
+        litter_gaps: null,
+        meal_timing: {
+          after_meal: [{ within_minutes: 15, share: 0.2, chance: 0.1 }],
+          offsets: { bin_minutes: 30, expected_per_bin: 1, bins: [] },
+        },
+      },
     ],
   };
   test("pattern facts", () => {
-    const facts = readPatterns({ litter: [{ daily: [{ clean_cycles: 20 }, { clean_cycles: 15 }], drawer: { average_days_between_empties: 4.25 } }], insights }, 7);
+    const facts = readPatterns(
+      {
+        litter: [
+          { daily: [{ clean_cycles: 20 }, { clean_cycles: 15 }], drawer: { average_days_between_empties: 4.25 } },
+        ],
+        insights,
+      },
+      7,
+    );
     const text = facts.map((f) => f.map((p) => p.text).join(""));
-    expect(text).toEqual(["5 cleans a day", "Drawer emptied every 4.3 days", "Maui visits every 9.5h", "Both ~3× likelier to use the box after eating"]);
+    expect(text).toEqual([
+      "5 cleans a day",
+      "Drawer emptied every 4.3 days",
+      "Maui visits every 9.5h",
+      "Both ~3× likelier to use the box after eating",
+    ]);
   });
   test("no 'likelier' fact unless every cat is at least 1.5× chance", () => {
-    const weak = { cats: [{ name: "Maui", meal_timing: { after_meal: [{ within_minutes: 15, share: 0.14, chance: 0.1 }] } }] };
+    const weak = {
+      cats: [{ name: "Maui", meal_timing: { after_meal: [{ within_minutes: 15, share: 0.14, chance: 0.1 }] } }],
+    };
     expect(readPatterns({ litter: [], insights: weak }, 7)).toEqual([]);
   });
   test("gaps: shares of all gaps, open-ended last bin", () => {

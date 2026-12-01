@@ -11,7 +11,10 @@ import { DataSourceProvider } from "./data/source.js";
 
 beforeAll(() => {
   // jsdom has no layout: charts and cards only need these to exist.
-  globalThis.ResizeObserver ??= class { observe() {} disconnect() {} };
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    disconnect() {}
+  };
   vi.spyOn(console, "info").mockImplementation(() => {}); // "no snapshot, using generated data"
 });
 afterEach(cleanup);
@@ -22,7 +25,9 @@ function renderScenario(id) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <DataSourceProvider source={demoSource}><Dashboard /></DataSourceProvider>
+      <DataSourceProvider source={demoSource}>
+        <Dashboard />
+      </DataSourceProvider>
     </QueryClientProvider>,
   );
 }
@@ -40,9 +45,13 @@ describe("Dashboard", () => {
     expect(screen.getByRole("region", { name: "Waste drawer" })).toBeTruthy();
     expect(within(screen.getByRole("region", { name: "Litter" })).getByText("Good")).toBeTruthy();
     // Cat cards appear once history says which cat eats where.
-    await waitFor(() => expect(within(screen.getByRole("region", { name: "Maui" })).getByText("Octavius feeder")).toBeTruthy());
+    await waitFor(() =>
+      expect(within(screen.getByRole("region", { name: "Maui" })).getByText("Octavius feeder")).toBeTruthy(),
+    );
     expect(screen.getByRole("region", { name: "Zora" })).toBeTruthy();
-    await waitFor(() => expect(within(screen.getByRole("region", { name: "Cleaning" })).getByText("Roomba · Geoffrey")).toBeTruthy());
+    await waitFor(() =>
+      expect(within(screen.getByRole("region", { name: "Cleaning" })).getByText("Roomba · Geoffrey")).toBeTruthy(),
+    );
     expect(document.title).not.toMatch(/^\(\d+\)/);
   });
 
@@ -56,7 +65,9 @@ describe("Dashboard", () => {
 
   test("a blocked feeder shows on its cat", async () => {
     renderScenario("feeder-blocked");
-    await waitFor(() => expect(within(screen.getByRole("region", { name: "Maui" })).getByText("Feeder blocked")).toBeTruthy());
+    await waitFor(() =>
+      expect(within(screen.getByRole("region", { name: "Maui" })).getByText("Feeder blocked")).toBeTruthy(),
+    );
     expect(screen.getByText("Maui's feeder is blocked")).toBeTruthy();
   });
 
@@ -65,6 +76,8 @@ describe("Dashboard", () => {
     await screen.findByText("Petlibro: Petlibro login failed; retrying in 30 min");
     cleanup();
     renderScenario("roomba-unset");
-    await waitFor(() => expect(within(screen.getByRole("region", { name: "Cleaning" })).getByText("Not set up")).toBeTruthy());
+    await waitFor(() =>
+      expect(within(screen.getByRole("region", { name: "Cleaning" })).getByText("Not set up")).toBeTruthy(),
+    );
   });
 });

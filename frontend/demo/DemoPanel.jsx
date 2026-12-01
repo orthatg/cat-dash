@@ -7,13 +7,19 @@ import { historySource } from "./api.js";
 import { sections } from "./fields.js";
 import { SCENARIOS, store } from "./model.js";
 
-const GEAR = '<path d="M10.3 3.3a1.7 1.7 0 0 1 3.4 0 1.7 1.7 0 0 0 2.6 1.1 1.7 1.7 0 0 1 2.4 2.4 1.7 1.7 0 0 0 1 2.6 1.7 1.7 0 0 1 0 3.4 1.7 1.7 0 0 0-1 2.6 1.7 1.7 0 0 1-2.4 2.4 1.7 1.7 0 0 0-2.6 1 1.7 1.7 0 0 1-3.4 0 1.7 1.7 0 0 0-2.6-1 1.7 1.7 0 0 1-2.4-2.4 1.7 1.7 0 0 0-1-2.6 1.7 1.7 0 0 1 0-3.4 1.7 1.7 0 0 0 1-2.6 1.7 1.7 0 0 1 2.4-2.4 1.7 1.7 0 0 0 2.6-1.1Z"/><circle cx="12" cy="12" r="3"/>';
+const GEAR =
+  '<path d="M10.3 3.3a1.7 1.7 0 0 1 3.4 0 1.7 1.7 0 0 0 2.6 1.1 1.7 1.7 0 0 1 2.4 2.4 1.7 1.7 0 0 0 1 2.6 1.7 1.7 0 0 1 0 3.4 1.7 1.7 0 0 0-1 2.6 1.7 1.7 0 0 1-2.4 2.4 1.7 1.7 0 0 0-2.6 1 1.7 1.7 0 0 1-3.4 0 1.7 1.7 0 0 0-2.6-1 1.7 1.7 0 0 1-2.4-2.4 1.7 1.7 0 0 0-1-2.6 1.7 1.7 0 0 1 0-3.4 1.7 1.7 0 0 0 1-2.6 1.7 1.7 0 0 1 2.4-2.4 1.7 1.7 0 0 0 2.6-1.1Z"/><circle cx="12" cy="12" r="3"/>';
 
 /** Re-render on every store change (the store mutates its settings object in place). */
 function useStore() {
   const [, bump] = useReducer((n) => n + 1, 0);
   useEffect(() => store.onChange(bump), []);
-  useEffect(() => { historySource.listeners.add(bump); return () => { historySource.listeners.delete(bump); }; }, []);
+  useEffect(() => {
+    historySource.listeners.add(bump);
+    return () => {
+      historySource.listeners.delete(bump);
+    };
+  }, []);
   return store.get();
 }
 
@@ -22,8 +28,13 @@ const read = (settings, path) => path.split(".").reduce((o, k) => o?.[k], settin
 export function GearButton({ open, onToggle, buttonRef }) {
   return (
     <button
-      ref={buttonRef} type="button" className="demo-gear" aria-label="Demo settings" aria-controls="demo-panel"
-      aria-expanded={open} onClick={onToggle}
+      ref={buttonRef}
+      type="button"
+      className="demo-gear"
+      aria-label="Demo settings"
+      aria-controls="demo-panel"
+      aria-expanded={open}
+      onClick={onToggle}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" dangerouslySetInnerHTML={{ __html: GEAR }} />
     </button>
@@ -46,7 +57,11 @@ function Control({ f, settings, set }) {
       <div className="demo-row">
         <label htmlFor={id}>{f.label}</label>
         <select id={id} value={value} onChange={(e) => set(f.path, e.target.value)}>
-          {f.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          {f.options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+            </option>
+          ))}
         </select>
       </div>
     );
@@ -55,7 +70,15 @@ function Control({ f, settings, set }) {
     <div className="demo-row demo-range">
       <label htmlFor={id}>{f.label}</label>
       <output htmlFor={id}>{`${value} ${f.unit}`}</output>
-      <input type="range" id={id} min={f.min} max={f.max} step={f.step} value={value} onChange={(e) => set(f.path, Number(e.target.value))} />
+      <input
+        type="range"
+        id={id}
+        min={f.min}
+        max={f.max}
+        step={f.step}
+        value={value}
+        onChange={(e) => set(f.path, Number(e.target.value))}
+      />
     </div>
   );
 }
@@ -92,45 +115,74 @@ export function DemoPanel({ open, onClose, gearRef }) {
     clearTimeout(refreshTimer.current);
     refreshTimer.current = setTimeout(() => queryClient.invalidateQueries(), 250);
   };
-  const set = (path, value) => { store.set(path, value); refreshSoon(); };
-  const useScenario = (id) => { store.useScenario(id); refreshSoon(); };
+  const set = (path, value) => {
+    store.set(path, value);
+    refreshSoon();
+  };
+  const useScenario = (id) => {
+    store.useScenario(id);
+    refreshSoon();
+  };
 
   // Keep ?scenario= in the URL, so a scenario can be linked.
   useEffect(() => {
     const url = new URL(location.href);
-    if (active) url.searchParams.set("scenario", active); else url.searchParams.delete("scenario");
+    if (active) url.searchParams.set("scenario", active);
+    else url.searchParams.delete("scenario");
     history.replaceState(null, "", url);
   }, [active]);
 
   // Escape or a click outside closes it.
   useEffect(() => {
     if (!open) return undefined;
-    const onKey = (e) => { if (e.key === "Escape") { onClose(); gearRef.current?.focus(); } };
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        onClose();
+        gearRef.current?.focus();
+      }
+    };
     const onDown = (e) => {
       if (!panelRef.current?.contains(e.target) && !gearRef.current?.contains(e.target)) onClose();
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onDown);
-    return () => { document.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onDown); };
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
   }, [open, onClose, gearRef]);
 
   return (
     <div ref={panelRef} className="demo-panel" id="demo-panel" role="dialog" aria-label="Demo data" hidden={!open}>
       <div className="demo-head">
         <p className="demo-title">Demo data</p>
-        <button type="button" className="demo-link" onClick={() => useScenario("all-clear")}>Reset</button>
-        <button type="button" className="demo-close" aria-label="Close" onClick={onClose}>×</button>
+        <button type="button" className="demo-link" onClick={() => useScenario("all-clear")}>
+          Reset
+        </button>
+        <button type="button" className="demo-close" aria-label="Close" onClick={onClose}>
+          ×
+        </button>
       </div>
       <p className="demo-label">Scenarios</p>
       <div className="demo-chips">
         {SCENARIOS.map((sc) => (
-          <button key={sc.id} type="button" className="demo-chip" aria-pressed={sc.id === active} onClick={() => useScenario(sc.id)}>{sc.label}</button>
+          <button
+            key={sc.id}
+            type="button"
+            className="demo-chip"
+            aria-pressed={sc.id === active}
+            onClick={() => useScenario(sc.id)}
+          >
+            {sc.label}
+          </button>
         ))}
       </div>
       {sections().map((sec) => (
         <details key={sec.title} className="demo-section" open={sec.open}>
           <summary>{sec.title}</summary>
-          {sec.fields.map((f, i) => <Field key={f.path ?? i} f={f} settings={settings} set={set} />)}
+          {sec.fields.map((f, i) => (
+            <Field key={f.path ?? i} f={f} settings={settings} set={set} />
+          ))}
         </details>
       ))}
     </div>

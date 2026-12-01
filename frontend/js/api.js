@@ -7,11 +7,17 @@ async function get(path, { timeoutMs } = {}) {
   const controller = timeoutMs ? new AbortController() : null;
   const timer = controller && setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(`${BASE}${path}`, { headers: { Accept: "application/json" }, signal: controller?.signal });
+    const response = await fetch(`${BASE}${path}`, {
+      headers: { Accept: "application/json" },
+      signal: controller?.signal,
+    });
     if (!response.ok) {
       const err = new Error(`${path}: HTTP ${response.status}`);
       err.status = response.status;
-      err.detail = await response.json().then((body) => body?.detail, () => undefined);
+      err.detail = await response.json().then(
+        (body) => body?.detail,
+        () => undefined,
+      );
       throw err;
     }
     return await response.json();
