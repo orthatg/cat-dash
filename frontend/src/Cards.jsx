@@ -47,7 +47,7 @@ function Alert({ p, catColors }) {
 export const AttentionBar = cardMemo(function AttentionBar({ readout, catColors }) {
   return (
     <section className="attention" data-level={readout.level} aria-label="What needs you" aria-live="polite">
-      {readout.items.length === 0 && (
+      {!readout.items.length && (
         <div className="calm">
           <Pictogram name="check" size={28} />
           <p>
@@ -66,7 +66,7 @@ export const AttentionBar = cardMemo(function AttentionBar({ readout, catColors 
 /** One line per message from readErrors. */
 export const ErrorsBanner = cardMemo(function ErrorsBanner({ messages }) {
   return (
-    <div className="errors" hidden={messages.length === 0}>
+    <div className="errors" hidden={!messages.length}>
       {messages.map((m) => (
         <p key={m}>
           <Pictogram name="alert" size={16} />

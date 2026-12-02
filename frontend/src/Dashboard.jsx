@@ -114,7 +114,7 @@ function History({ dash, readouts }) {
 function HeroCards({ litterBoxes, cleaning, catColors }) {
   return (
     <>
-      {litterBoxes.length === 0 && <p className="muted">No litter box connected.</p>}
+      {!litterBoxes.length && <p className="muted">No litter box connected.</p>}
       {litterBoxes.map((box) => [
         <DrawerCard key={`${box.id}-drawer`} d={box.drawer} />,
         <LitterCard key={`${box.id}-litter`} l={box.litter} />,
@@ -126,8 +126,8 @@ function HeroCards({ litterBoxes, cleaning, catColors }) {
 
 /** Cat cards appear once history says which cat eats where. */
 function CatCards({ cats, catColors, historyFailed }) {
-  if (cats.length === 0 && historyFailed) return <p className="muted">Couldn't load the cats (no history).</p>;
-  if (cats.length === 0) return <p className="muted">Loading the cats…</p>;
+  if (!cats.length && historyFailed) return <p className="muted">Couldn't load the cats (no history).</p>;
+  if (!cats.length) return <p className="muted">Loading the cats…</p>;
   return cats.map((cat) => <CatCard key={cat.name} cat={cat} color={catColors[cat.name]} />);
 }
 
