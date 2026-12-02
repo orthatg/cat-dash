@@ -70,12 +70,8 @@ const httpStatus = (err) => /** @type {{ status?: number }} */ (err ?? {}).statu
  * @property {number} now
  */
 
-/**
- * @param {{ named?: (cat: string) => string | null }} [options]
- *   `named`: a cat's own color, if the stylesheet has one.
- * @returns {Dashboard}
- */
-export function useDashboard({ named = () => null } = {}) {
+/** @returns {Dashboard} */
+export function useDashboard() {
   const source = useDataSource();
   const queryClient = useQueryClient();
   const now = useNow();
@@ -151,9 +147,7 @@ export function useDashboard({ named = () => null } = {}) {
   const derived = useMemo(() => {
     if (!data) return { feederCats: {}, catColors: {}, feederColors: {}, catStats: {} };
     const feederCats = feederCatsOf(data);
-    return { feederCats, ...assignColors(data, feederCats, named), catStats: catStatsOf(data) };
-    // `named` reads the stylesheet, which doesn't change while the page is open.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return { feederCats, ...assignColors(data, feederCats), catStats: catStatsOf(data) };
   }, [data]);
 
   return {

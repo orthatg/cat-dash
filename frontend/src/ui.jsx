@@ -32,16 +32,17 @@ export function Pictogram({ name, size = 20, label }) {
 }
 
 /**
- * Cat portrait from assets/cats/<name>.jpg (lower-case); a colored disc if it's missing.
- * `size` is the whole circle, `image` the picture inside it.
+ * Cat portrait from assets/cats/<name>.jpg (lower-case); a colored disc if it's missing. Its
+ * size is set in CSS for each place it appears (`--avatar`); its ring takes `color`, or the
+ * `--ring` of the card it's in.
  */
-export function CatAvatar({ name, color, size = 32, image = size }) {
+export function CatAvatar({ name, color }) {
   const [missing, setMissing] = useState(false);
   return (
     <span
       className={`avatar${missing ? " no-photo" : ""}`}
       aria-hidden="true"
-      style={{ "--ring": color || "var(--ink-3)", width: size, height: size }}
+      style={color ? { "--ring": color } : undefined}
     >
       {name && !missing && (
         <img
@@ -49,7 +50,6 @@ export function CatAvatar({ name, color, size = 32, image = size }) {
           alt=""
           loading="lazy"
           decoding="async"
-          style={{ width: image, height: image }}
           onError={() => setMissing(true)}
         />
       )}
@@ -57,32 +57,32 @@ export function CatAvatar({ name, color, size = 32, image = size }) {
   );
 }
 
-/** A progress ring. `p` 0..1; `cls` styles the fill; `mark` (0..1) draws a notch across the ring. */
-export function Ring({ size, r, width, p, cls, label, mark, style }) {
-  const c = 2 * Math.PI * r;
+/**
+ * A progress ring. `fraction` 0..1 (more is drawn as full); `cls` styles the fill; `mark` (0..1)
+ * draws a notch across the ring. CSS draws the fill length and turns the notch (`--p`, `--mark`).
+ */
+export function Ring({ size, radius, width, fraction, cls, label, mark }) {
   const mid = size / 2;
-  let notch = null;
-  if (mark != null) {
-    const a = mark * 2 * Math.PI - Math.PI / 2;
-    const at = (rad) => [mid + rad * Math.cos(a), mid + rad * Math.sin(a)];
-    // Stays inside the ring's band (r ± width/2), so it reads as a mark on the ring, not a hand.
-    const [x1, y1] = at(r - width / 2 + 1);
-    const [x2, y2] = at(r + width / 2 - 1);
-    notch = <line className="ring-notch" x1={x1} y1={y1} x2={x2} y2={y2} />;
-  }
   return (
-    <svg className={`ring ${cls || ""}`} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label} style={style}>
-      <circle className="ring-track" cx={mid} cy={mid} r={r} strokeWidth={width} />
-      <circle
-        className="ring-fill"
-        cx={mid}
-        cy={mid}
-        r={r}
-        strokeWidth={width}
-        strokeDasharray={`${(Math.max(0, Math.min(1, p)) * c).toFixed(1)} ${c.toFixed(1)}`}
-        transform={`rotate(-90 ${mid} ${mid})`}
-      />
-      {notch}
+    <svg
+      className={`ring ${cls || ""}`}
+      viewBox={`0 0 ${size} ${size}`}
+      role="img"
+      aria-label={label}
+      style={mark == null ? { "--p": fraction } : { "--p": fraction, "--mark": mark }}
+    >
+      <circle className="ring-track" cx={mid} cy={mid} r={radius} strokeWidth={width} />
+      <circle className="ring-fill" cx={mid} cy={mid} r={radius} strokeWidth={width} pathLength={100} />
+      {/* At 12 o'clock, inside the ring's band (radius ± width/2), so it reads as a mark, not a hand. */}
+      {mark != null && (
+        <line
+          className="ring-notch"
+          x1={mid}
+          x2={mid}
+          y1={mid - radius + width / 2 - 1}
+          y2={mid - radius - width / 2 + 1}
+        />
+      )}
     </svg>
   );
 }
@@ -91,7 +91,7 @@ export function Ring({ size, r, width, p, cls, label, mark, style }) {
  * Mounts the DOM node `build()` returns (from js/charts.js) and disposes it on unmount or when
  * `build` changes. A stopgap until the charts are React components.
  */
-export function ImperativeNode({ build, className }) {
+export function ImperativeNode({ build, className = "chart-slot" }) {
   const ref = useRef(null);
   useEffect(() => {
     const node = build();
@@ -101,7 +101,7 @@ export function ImperativeNode({ build, className }) {
       node.remove();
     };
   }, [build]);
-  return <div ref={ref} className={className} style={{ display: "contents" }} />;
+  return <div ref={ref} className={className} />;
 }
 
 /** Redraws `draw(el)` (from js/charts.js) whenever the element's width changes. */

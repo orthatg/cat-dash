@@ -186,8 +186,12 @@ describe("useDashboard", () => {
     source.push(status());
     await waitFor(() => expect(result.current.history).toBeDefined());
     expect(result.current.feederCats).toEqual({ f1: ["Maui"] });
-    expect(result.current.catColors).toEqual({ Maui: "var(--series-1)", Zora: "var(--series-2)" });
-    expect(result.current.feederColors).toEqual({ f1: "var(--series-1)" });
+    // Each cat's own token when styles.css has one, else its slot: CSS picks.
+    expect(result.current.catColors).toEqual({
+      Maui: "var(--cat-maui, var(--series-1))",
+      Zora: "var(--cat-zora, var(--series-2))",
+    });
+    expect(result.current.feederColors).toEqual({ f1: "var(--cat-maui, var(--series-1))" });
     expect(result.current.catStats).toMatchObject({
       Maui: { usualEatMin: 10 },
       Zora: { litterToday: 0, usualLitter: 4 },

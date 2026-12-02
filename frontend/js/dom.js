@@ -3,16 +3,21 @@
 
 export function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
-  for (const [key, value] of Object.entries(attrs)) {
-    if (value == null || value === false) continue;
-    if (key === "class") el.className = value;
-    else if (key === "text") el.textContent = value;
-    else el.setAttribute(key, value === true ? "" : value);
-  }
-  for (const child of children.flat(Infinity)) {
-    if (child == null || child === false) continue;
-    el.append(child instanceof Node ? child : document.createTextNode(String(child)));
-  }
+  const present = (value) => value != null && value !== false;
+  Object.entries(attrs)
+    .filter(([, value]) => present(value))
+    .forEach(([key, value]) => {
+      if (key === "class") el.className = value;
+      else if (key === "text") el.textContent = value;
+      else el.setAttribute(key, value === true ? "" : value);
+    });
+  // append() makes text nodes from strings.
+  el.append(
+    ...children
+      .flat(Infinity)
+      .filter(present)
+      .map((child) => (child instanceof Node ? child : String(child))),
+  );
   return el;
 }
 

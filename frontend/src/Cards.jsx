@@ -20,7 +20,7 @@ const TAG = { critical: "Now", warning: "Soon" };
 
 /** The cat's face when the problem is about a cat, otherwise the problem's icon. */
 function AlertPic({ p, catColors }) {
-  if (p.cat) return <CatAvatar name={p.cat} color={catColors[p.cat]} size={60} image={54} />;
+  if (p.cat) return <CatAvatar name={p.cat} color={catColors[p.cat]} />;
   return (
     <span className="alert-icon">
       <Pictogram name={p.icon} size={30} />
@@ -47,7 +47,7 @@ function Alert({ p, catColors }) {
 export const AttentionBar = cardMemo(function AttentionBar({ readout, catColors }) {
   return (
     <section className="attention" data-level={readout.level} aria-label="What needs you" aria-live="polite">
-      {readout.items.length === 0 && (
+      {!readout.items.length && (
         <div className="calm">
           <Pictogram name="check" size={28} />
           <p>
@@ -66,7 +66,7 @@ export const AttentionBar = cardMemo(function AttentionBar({ readout, catColors 
 /** One line per message from readErrors. */
 export const ErrorsBanner = cardMemo(function ErrorsBanner({ messages }) {
   return (
-    <div className="errors" hidden={messages.length === 0}>
+    <div className="errors" hidden={!messages.length}>
       {messages.map((m) => (
         <p key={m}>
           <Pictogram name="alert" size={16} />
@@ -85,7 +85,7 @@ export const DrawerCard = cardMemo(function DrawerCard({ d }) {
     <section className="card card-drawer" data-level={d.level} aria-label="Waste drawer">
       <CardHead icon="drawer" label="Waste drawer" />
       <div className="dial">
-        <Ring size={200} r={84} width={16} p={d.p} cls="ring-drawer" mark={d.mark} label={d.ringLabel} />
+        <Ring size={200} radius={84} width={16} fraction={d.p} cls="ring-drawer" mark={d.mark} label={d.ringLabel} />
         <div className="dial-read">
           <p className="dial-num">
             <span>{number(d.percent)}</span>
@@ -111,35 +111,16 @@ export const DrawerCard = cardMemo(function DrawerCard({ d }) {
 
 // ---------- litter ----------
 
-// The tub's inside runs from y=40 (full) down to its rounded bottom at y=114; the walls
-// slope in from x 19..131 at the top to 29..121 at y=106.
-const sandEdges = (y) => {
-  const k = ((Math.min(y, 106) - 40) * 10) / 66;
-  return [19 + k, 131 - k];
-};
-/** The sand's top edge for a 0..1 fill, or null for none at all. */
-function sandTop(p) {
-  if (!(p > 0)) return null;
-  return Math.min(104, 114 - Math.min(1, p) * 74); // a sliver stays visible down to ~1%
-}
-function sandPath(y) {
-  const [l, r] = sandEdges(y);
-  return `M${l.toFixed(1)} ${y.toFixed(1)}H${r.toFixed(1)}L121 106a10 10 0 0 1-10 8H39a10 10 0 0 1-10-8Z`;
-}
-function grainPath(top) {
-  return [54, 70, 86, 101]
-    .filter((y) => y > top + 8)
-    .map((y) => {
-      const [a, b] = sandEdges(y);
-      return `M${(a + 11).toFixed(1)} ${y}H${(b - 11).toFixed(1)}`;
-    })
-    .join("");
-}
+// The tub full of sand: the inside runs from y=40 down to its rounded bottom at y=114, the walls
+// sloping in. CSS trims the top off for the fill level (`--fill`, see .tub-sand in styles.css).
+const SAND = "M19 40H131L121 106a10 10 0 0 1-10 8H39a10 10 0 0 1-10-8Z";
+// Rows of grains inside the walls, top to bottom.
+const GRAIN = "M32.1 54H117.9M34.5 70H115.5M37 86H113M39.2 101H110.8";
 
 /** `l` from readLitter. */
 export const LitterCard = cardMemo(function LitterCard({ l }) {
-  const top = sandTop(l.fill);
   const named = l.tubLabel != null;
+  const sand = l.fill > 0;
   return (
     <section className="card card-litter" data-level={l.level} data-hopper={l.hopper?.level} aria-label="Litter">
       <CardHead icon="litter" label="Litter" />
@@ -147,14 +128,23 @@ export const LitterCard = cardMemo(function LitterCard({ l }) {
         <svg
           className="tub"
           viewBox="0 0 150 120"
+          style={{ "--fill": l.fill }}
           {...(named ? { role: "img", "aria-label": l.tubLabel } : { "aria-hidden": "true" })}
         >
           <rect className="tub-rim" x={6} y={20} width={138} height={8} rx={4} />
           <path className="tub-body" d="M16 28h118l-12 78a10 10 0 0 1-10 8H38a10 10 0 0 1-10-8L16 28Z" />
-          {top != null && <path className="tub-sand" d={sandPath(top)} />}
-          {top != null && !l.low && <path className="tub-grain" d={grainPath(top)} />}
+          {sand && <path className="tub-sand" d={SAND} />}
+          {sand && !l.low && (
+            <g className="tub-grains">
+              {/* Spans the tub's inside, so the grains are trimmed against the same box as the sand. */}
+              <rect x={19} y={40} width={112} height={74} fill="none" />
+              <path className="tub-grain" d={GRAIN} />
+            </g>
+          )}
         </svg>
-        {l.hopper && <Ring size={220} r={105} width={10} p={l.hopper.p} cls="ring-hopper" label={l.hopper.label} />}
+        {l.hopper && (
+          <Ring size={220} radius={105} width={10} fraction={l.hopper.p} cls="ring-hopper" label={l.hopper.label} />
+        )}
       </div>
       <div className="card-read">
         <p className="card-value">
@@ -194,7 +184,7 @@ function CleanRow({ row, pic }) {
 
 /** The cat in the box while one is, otherwise a broom. */
 function BoxPic({ cat, catColors }) {
-  if (cat) return <CatAvatar name={cat} color={catColors[cat]} size={64} image={56} />;
+  if (cat) return <CatAvatar name={cat} color={catColors[cat]} />;
   return (
     <span className="row-pic">
       <Pictogram name="broom" size={32} />
@@ -226,11 +216,11 @@ const BOWL = ["M3.5 10h17a8.5 8.5 0 0 1-17 0Z", "M8.5 6.5h.01M12 5h.01M15.5 6.5h
 const TUB = ["M3.5 7.5h17l-1.5 8a2 2 0 0 1-2 1.6H7a2 2 0 0 1-2-1.6l-1.5-8Z", "M7 12c1.7-1.5 3.3-1.5 5 0s3.3 1.5 5 0"];
 
 /** A ring with the number and unit inside and a one-line caption under it. */
-function StatRing({ stat, caption, icon, color }) {
+function StatRing({ stat, caption, icon }) {
   return (
     <div className="stat">
       <div className="stat-dial">
-        <Ring size={92} r={38} width={8} p={stat.p} cls="ring-cat" label={stat.label} style={{ "--ring": color }} />
+        <Ring size={92} radius={38} width={8} fraction={stat.p} cls="ring-cat" label={stat.label} />
         <p className="stat-read">
           <span className="stat-num">{stat.value}</span>
           <span className="stat-unit">{stat.unit}</span>
@@ -247,12 +237,12 @@ function StatRing({ stat, caption, icon, color }) {
   );
 }
 
-function CatArt({ name, color }) {
+function CatArt({ name }) {
   const [missing, setMissing] = useState(false);
   return (
-    <div className="cat-art" style={{ "--ring": color }}>
+    <div className="cat-art">
       {missing ? (
-        <CatAvatar name={name} color={color} size={140} image={124} />
+        <CatAvatar name={name} />
       ) : (
         <>
           <span className="cat-halo" />
@@ -269,19 +259,19 @@ function CatArt({ name, color }) {
   );
 }
 
-/** `cat` from readCats; `color` is the cat's identity color. */
+/** `cat` from readCats; `color` is the cat's identity color, set once as `--ring` for the card. */
 export const CatCard = cardMemo(function CatCard({ cat, color }) {
   return (
-    <section className="card card-cat" aria-label={cat.name}>
+    <section className="card card-cat" aria-label={cat.name} style={{ "--ring": color }}>
       <span className="cat-badge" aria-hidden="true">
         <Pictogram name="bowl" size={20} />
       </span>
-      <CatArt name={cat.name} color={color} />
+      <CatArt name={cat.name} />
       <div className="cat-main">
         <div className="cat-top">
           <div>
             <h2 className="cat-name">
-              <span className="cat-dot" style={{ background: color }} />
+              <span className="cat-dot" />
               <span>{cat.name}</span>
             </h2>
             {cat.feeder && <p className="card-sub">{cat.feeder.name} feeder</p>}
@@ -294,8 +284,8 @@ export const CatCard = cardMemo(function CatCard({ cat, color }) {
           )}
         </div>
         <div className="stats">
-          <StatRing stat={cat.eat} caption="Eating today" icon={BOWL} color={color} />
-          <StatRing stat={cat.litter} caption="Litter today" icon={TUB} color={color} />
+          <StatRing stat={cat.eat} caption="Eating today" icon={BOWL} />
+          <StatRing stat={cat.litter} caption="Litter today" icon={TUB} />
         </div>
         {cat.nextMeal && (
           <p className="cat-next">
@@ -323,7 +313,7 @@ function Insight({ name, color, headline, sub, chart, options }) {
     <div className="insight">
       <div className="insight-head">
         <div className="who">
-          <CatAvatar name={name} color={color} size={40} image={35} />
+          <CatAvatar name={name} color={color} />
           <span>{name}</span>
         </div>
         <div className="insight-num">{headline}</div>

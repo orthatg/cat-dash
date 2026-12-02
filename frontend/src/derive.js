@@ -13,47 +13,61 @@ export const SLOTS = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "
 
 /** The last `days` local calendar days, oldest first, as "YYYY-MM-DD". */
 export function dayList(/** @type {number} */ days, now = Date.now()) {
-  const out = [];
   const today = new Date(now);
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
-    out.push(isoDay(d));
-  }
-  return out;
+  return Array.from({ length: days }, (_, index) =>
+    isoDay(new Date(today.getFullYear(), today.getMonth(), today.getDate() - (days - 1 - index))),
+  );
+}
+
+/**
+ * Rows grouped by `key`, groups in first-seen order.
+ * @template T @param {T[]} rows @param {(row: T) => string} key @returns {Record<string, T[]>}
+ */
+function groupBy(rows, key) {
+  return rows.reduce((groups, row) => {
+    (groups[key(row)] ||= []).push(row);
+    return groups;
+  }, /** @type {Record<string, T[]>} */ ({}));
 }
 
 /** Feeder id → the cats seen eating there (RFID), sorted. @param {History} history */
 export function feederCatsOf(history) {
-  /** @type {Record<string, string[]>} */
-  const out = {};
-  for (const { feeder, visits } of history.feeds) {
-    out[feeder.device_id] = [...new Set(visits.map((v) => v.pet_name).filter(Boolean))].sort();
-  }
-  return out;
+  return Object.fromEntries(
+    history.feeds.map(({ feeder, visits }) => [
+      feeder.device_id,
+      [...new Set(visits.map((visit) => visit.pet_name).filter(Boolean))].sort(),
+    ]),
+  );
 }
 
 /**
- * Cats in a stable order: by feeder (sorted), then any litter-only cats by name. A cat with its
- * own `--cat-<name>` color token keeps it (`named` returns it, or null); others take a slot.
+ * Each cat's and feeder's color. Cats in a stable order (by feeder, then litter-only cats by
+ * name) each take a slot. The color is `var(--cat-<name>, <slot>)`, so a cat with its own token
+ * in styles.css shows that (and follows the theme), and others show their slot. A feeder takes
+ * its cat's color when it serves one cat; feeders shared by several cats take the slots after.
  * @param {History} history
  * @param {Record<string, string[]>} feederCats
- * @param {(cat: string) => string | null} named
  */
-export function assignColors(history, feederCats, named) {
+export function assignColors(history, feederCats) {
+  const catsAt = (/** @type {{ feeder: { device_id: string } }} */ { feeder }) => feederCats[feeder.device_id] || [];
+  const cats = [
+    ...new Set([
+      ...history.feeds.flatMap(catsAt),
+      ...history.litter.flatMap(({ box }) => (box.cats || []).map((cat) => cat.name)).sort(),
+    ]),
+  ];
+  const slot = (/** @type {number} */ index) => SLOTS[index % SLOTS.length];
   /** @type {Record<string, string>} */
-  const catColors = {};
+  const catColors = Object.fromEntries(cats.map((cat, index) => [cat, `var(${catToken(cat)}, ${slot(index)})`]));
+  const shared = history.feeds.filter((entry) => catsAt(entry).length !== 1);
   /** @type {Record<string, string>} */
-  const feederColors = {};
-  let next = 0;
-  const take = () => SLOTS[next++ % SLOTS.length];
-  const colorFor = (/** @type {string} */ cat) => named(cat) || take();
-  for (const { feeder } of history.feeds) {
-    const cats = feederCats[feeder.device_id] || [];
-    for (const cat of cats) if (!catColors[cat]) catColors[cat] = colorFor(cat);
-    feederColors[feeder.device_id] = cats.length === 1 ? catColors[cats[0]] : take();
-  }
-  const litterCats = history.litter.flatMap(({ box }) => (box.cats || []).map((c) => c.name));
-  for (const cat of litterCats.slice().sort()) if (!catColors[cat]) catColors[cat] = colorFor(cat);
+  const feederColors = Object.fromEntries(
+    history.feeds.map((entry) => {
+      const served = catsAt(entry);
+      const color = served.length === 1 ? catColors[served[0]] : slot(cats.length + shared.indexOf(entry));
+      return [entry.feeder.device_id, color];
+    }),
+  );
   return { catColors, feederColors };
 }
 
@@ -66,34 +80,31 @@ export const catToken = (cat) => `--cat-${cat.toLowerCase().replace(/[^a-z0-9]+/
  */
 export function catStatsOf(history, now = Date.now()) {
   const today = dayList(1, now)[0];
-  const mean = (/** @type {number[]} */ xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
-  /** @type {Record<string, CatStats>} */
-  const out = {};
-  const at = (/** @type {string} */ cat) => (out[cat] ||= {});
-  /** @type {Record<string, number[]>} */
-  const eating = {};
-  for (const { visits } of history.feeds) {
-    for (const row of visits) {
-      if (!row.pet_name || row.date === today) continue;
-      (eating[row.pet_name] ||= []).push(row.eating_seconds / 60);
-    }
-  }
-  for (const [cat, mins] of Object.entries(eating)) at(cat).usualEatMin = mean(mins);
-  /** @type {Record<string, { today: number, other: number[] }>} */
-  const visitsByCat = {};
-  for (const { cats } of history.litter) {
-    for (const row of cats) {
-      if (row.cat === "Unknown") continue;
-      const c = (visitsByCat[row.cat] ||= { today: 0, other: [] });
-      if (row.date === today) c.today += row.visits;
-      else c.other.push(row.visits);
-    }
-  }
-  for (const [cat, v] of Object.entries(visitsByCat)) {
-    at(cat).litterToday = v.today;
-    at(cat).usualLitter = mean(v.other);
-  }
-  return out;
+  const sum = (/** @type {number[]} */ values) => values.reduce((total, value) => total + value, 0);
+  const mean = (/** @type {number[]} */ values) => (values.length ? sum(values) / values.length : null);
+  const isToday = (/** @type {{ date: string }} */ row) => row.date === today;
+
+  const eatingRows = history.feeds.flatMap((feed) => feed.visits).filter((row) => row.pet_name && !isToday(row));
+  /** @type {[string, CatStats][]} */
+  const eating = Object.entries(groupBy(eatingRows, (row) => row.pet_name)).map(([cat, rows]) => [
+    cat,
+    { usualEatMin: mean(rows.map((row) => row.eating_seconds / 60)) },
+  ]);
+
+  const litterRows = history.litter.flatMap((entry) => entry.cats).filter((row) => row.cat !== "Unknown");
+  /** @type {[string, CatStats][]} */
+  const litter = Object.entries(groupBy(litterRows, (row) => row.cat)).map(([cat, rows]) => [
+    cat,
+    {
+      litterToday: sum(rows.filter(isToday).map((row) => row.visits)),
+      usualLitter: mean(rows.filter((row) => !isToday(row)).map((row) => row.visits)),
+    },
+  ]);
+
+  return [...eating, ...litter].reduce(
+    (out, [cat, stats]) => ({ ...out, [cat]: { ...out[cat], ...stats } }),
+    /** @type {Record<string, CatStats>} */ ({}),
+  );
 }
 
 /** Changes when something that changes history happens: a cycle, an empty, a feed. @param {import("../js/types.js").Status} status */

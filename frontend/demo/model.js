@@ -273,10 +273,11 @@ function load() {
 
 /** Deep-merge saved values onto the defaults, so new fields get a value after an upgrade. */
 function merge(base, saved) {
-  for (const [k, v] of Object.entries(saved || {})) {
-    if (v && typeof v === "object" && !Array.isArray(v) && base[k] && typeof base[k] === "object") merge(base[k], v);
-    else if (k in base) base[k] = v;
-  }
+  Object.entries(saved || {}).forEach(([key, value]) => {
+    if (value && typeof value === "object" && !Array.isArray(value) && base[key] && typeof base[key] === "object")
+      merge(base[key], value);
+    else if (key in base) base[key] = value;
+  });
   return base;
 }
 
@@ -290,7 +291,7 @@ function save() {
 
 function changed() {
   save();
-  for (const fn of listeners) fn(settings);
+  listeners.forEach((fn) => fn(settings));
 }
 
 export const store = {
@@ -303,9 +304,8 @@ export const store = {
   /** Set one field by dotted path, e.g. set("box.drawer", 90). */
   set(path, value) {
     const keys = path.split(".");
-    let o = settings;
-    for (const k of keys.slice(0, -1)) o = o[k];
-    o[keys.at(-1)] = value;
+    const parent = keys.slice(0, -1).reduce((node, key) => node[key], settings);
+    parent[keys.at(-1)] = value;
     active = null;
     changed();
   },
@@ -474,12 +474,11 @@ function httpError(status, detail) {
 
 /** Small seeded random numbers, so the same day always gets the same history. */
 function rand(seed) {
-  let h = 2166136261;
-  for (const ch of seed) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  let state = [...seed].reduce((hash, char) => Math.imul(hash ^ char.charCodeAt(0), 16777619), 2166136261);
   return () => {
-    h = Math.imul(h ^ (h >>> 15), 2246822507);
-    h = Math.imul(h ^ (h >>> 13), 3266489909);
-    return ((h ^= h >>> 16) >>> 0) / 4294967296;
+    state = Math.imul(state ^ (state >>> 15), 2246822507);
+    state = Math.imul(state ^ (state >>> 13), 3266489909);
+    return ((state ^= state >>> 16) >>> 0) / 4294967296;
   };
 }
 
@@ -500,10 +499,9 @@ export const history = {
     );
   },
   litterDaily(days, s = settings) {
-    const byDay = {};
-    for (const row of this.litterCatsDaily(days, s)) (byDay[row.date] ||= []).push(row);
+    const all = this.litterCatsDaily(days, s);
     return dayList(days).map((date) => {
-      const rows = byDay[date] || [];
+      const rows = all.filter((row) => row.date === date);
       const visits = rows.reduce((n, r) => n + r.visits, 0);
       const zora = rows.find((r) => r.cat === "Zora");
       return { date, clean_cycles: visits, cat_weight_lbs: zora?.weight_lbs ?? null, weight_readings: visits };
@@ -513,24 +511,28 @@ export const history = {
     // A sawtooth: filling at ~19.5%/day, emptied every ~4.5 days at ~87%.
     const lastEmpty = now - s.box.emptiedDaysAgo * DAY;
     const start = now - days * DAY;
-    const levels = [];
-    const emptied = [];
     const period = (USUAL_EMPTY / FILL_PER_DAY) * DAY;
-    let empty = lastEmpty;
-    while (empty - period > start) empty -= period;
-    for (let t = empty; t < lastEmpty; t += period) emptied.push(t);
-    emptied.push(lastEmpty);
-    for (let t = start; t <= now; t += 3 * HOUR) {
-      const prev = emptied.filter((e) => e <= t).at(-1);
-      const pct =
-        prev == null
-          ? USUAL_EMPTY - ((emptied[0] - t) / DAY) * FILL_PER_DAY
-          : t >= lastEmpty
-            ? 3 + (s.box.drawer - 3) * ((t - lastEmpty) / Math.max(HOUR, now - lastEmpty))
-            : 3 + ((t - prev) / DAY) * FILL_PER_DAY;
-      levels.push({ timestamp: iso(t), percent: Math.max(0, Math.round(pct)) });
-    }
-    levels.push({ timestamp: iso(now), percent: s.box.drawer });
+    // Every empty since just after `start`, a period apart, ending with the last one.
+    const earlier = Math.max(0, Math.ceil((lastEmpty - start) / period) - 1);
+    const emptied = Array.from({ length: earlier + 1 }, (_, index) => lastEmpty - (earlier - index) * period);
+    // A reading every 3 hours from `start`, then one now.
+    const samples = Array.from(
+      { length: Math.floor((now - start) / (3 * HOUR)) + 1 },
+      (_, index) => start + index * 3 * HOUR,
+    );
+    const levels = [
+      ...samples.map((time) => {
+        const prev = emptied.filter((emptiedAt) => emptiedAt <= time).at(-1);
+        const pct =
+          prev == null
+            ? USUAL_EMPTY - ((emptied[0] - time) / DAY) * FILL_PER_DAY
+            : time >= lastEmpty
+              ? 3 + (s.box.drawer - 3) * ((time - lastEmpty) / Math.max(HOUR, now - lastEmpty))
+              : 3 + ((time - prev) / DAY) * FILL_PER_DAY;
+        return { timestamp: iso(time), percent: Math.max(0, Math.round(pct)) };
+      }),
+      { timestamp: iso(now), percent: s.box.drawer },
+    ];
     return {
       current_percent: s.box.drawer,
       current_state: s.box.drawer >= 100 ? "full" : "partial",
@@ -597,18 +599,18 @@ export const history = {
 
 function insightFor(name, o) {
   const r = rand(`${name}-insight`);
-  const histogram = [];
-  for (let hr = 0; hr < o.maxHour; hr += 1) {
+  // Hour bins, then 10-minute bins around meals; built in this order so `r` gives the same numbers.
+  const histogram = Array.from({ length: o.maxHour }, (_, hr) => {
     const peak = Math.exp(-((hr + 0.5 - o.median) ** 2) / (2 * (o.p75 - o.p25 + 1) ** 2));
-    histogram.push({ from_hours: hr, to_hours: hr + 1, count: Math.round(peak * o.visits * 0.25 + r() * 2) });
-  }
+    return { from_hours: hr, to_hours: hr + 1, count: Math.round(peak * o.visits * 0.25 + r() * 2) };
+  });
   const windows = [15, 30, 60, 90, 120];
   const chance = [0.15, 0.29, 0.5, 0.64, 0.75];
-  const bins = [];
-  for (let m = -120; m < 120; m += 10) {
-    const after = m >= 0 ? Math.exp(-m / 40) * 3 : 0;
-    bins.push({ from_minutes: m, count: Math.round(((1 + after) * o.visits) / 30 + r() * 2) });
-  }
+  const bins = Array.from({ length: 24 }, (_, index) => {
+    const minute = -120 + index * 10;
+    const after = minute >= 0 ? Math.exp(-minute / 40) * 3 : 0;
+    return { from_minutes: minute, count: Math.round(((1 + after) * o.visits) / 30 + r() * 2) };
+  });
   return {
     name,
     litter_gaps: { visits: o.visits, median_hours: o.median, p25_hours: o.p25, p75_hours: o.p75, histogram },

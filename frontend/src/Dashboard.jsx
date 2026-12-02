@@ -1,7 +1,7 @@
 // The whole dashboard page. Data comes from useDashboard (and so from whichever data source
 // the page provides); what each card says comes from useReadouts.
 
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo } from "react";
 import { chartCard } from "../js/charts.js";
 import { readUpdated } from "../js/readouts.js";
 import {
@@ -14,7 +14,6 @@ import {
   LitterCard,
   MealsTile,
 } from "./Cards.jsx";
-import { catToken } from "./derive.js";
 import { historyCharts } from "./historyCharts.js";
 import { ImperativeNode, Pictogram } from "./ui.jsx";
 import { RANGES, useDashboard } from "./useDashboard.js";
@@ -115,7 +114,7 @@ function History({ dash, readouts }) {
 function HeroCards({ litterBoxes, cleaning, catColors }) {
   return (
     <>
-      {litterBoxes.length === 0 && <p className="muted">No litter box connected.</p>}
+      {!litterBoxes.length && <p className="muted">No litter box connected.</p>}
       {litterBoxes.map((box) => [
         <DrawerCard key={`${box.id}-drawer`} d={box.drawer} />,
         <LitterCard key={`${box.id}-litter`} l={box.litter} />,
@@ -127,8 +126,8 @@ function HeroCards({ litterBoxes, cleaning, catColors }) {
 
 /** Cat cards appear once history says which cat eats where. */
 function CatCards({ cats, catColors, historyFailed }) {
-  if (cats.length === 0 && historyFailed) return <p className="muted">Couldn't load the cats (no history).</p>;
-  if (cats.length === 0) return <p className="muted">Loading the cats…</p>;
+  if (!cats.length && historyFailed) return <p className="muted">Couldn't load the cats (no history).</p>;
+  if (!cats.length) return <p className="muted">Loading the cats…</p>;
   return cats.map((cat) => <CatCard key={cat.name} cat={cat} color={catColors[cat.name]} />);
 }
 
@@ -138,13 +137,7 @@ function CatCards({ cats, catColors, historyFailed }) {
  *   page root (where the color and font tokens live).
  */
 export function Dashboard({ badge, headerExtra, children }) {
-  const root = useRef(null);
-  // A cat with its own --cat-<name> color in styles.css keeps it.
-  const named = useCallback((cat) => {
-    const token = catToken(cat);
-    return root.current && getComputedStyle(root.current).getPropertyValue(token).trim() ? `var(${token})` : null;
-  }, []);
-  const dash = useDashboard({ named });
+  const dash = useDashboard();
   const { status, now, catColors } = dash;
   const readouts = useReadouts(dash);
   const { attention, errors, litterBoxes, cleaning, cats } = readouts;
@@ -156,7 +149,7 @@ export function Dashboard({ badge, headerExtra, children }) {
   }, [count]);
 
   return (
-    <div className="viz-root" ref={root}>
+    <div className="viz-root">
       <Header live={dash.live} status={status} now={now} badge={badge} extra={headerExtra} />
       {attention ? (
         <AttentionBar readout={attention} catColors={catColors} />
