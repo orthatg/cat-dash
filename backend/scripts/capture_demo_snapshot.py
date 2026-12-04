@@ -17,7 +17,7 @@ import json
 import sys
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 DAYS = 90  # the longest History range; shorter ranges are sliced from it
@@ -41,19 +41,22 @@ def main() -> None:
     for event in drawer.get("emptied", []):
         event["device_id"] = DEMO_BOX_ID
 
+    def feeder_get(feeder: dict, what: str):
+        return get(base, f"/api/feeder/{q(feeder['device_id'])}/{what}?days={DAYS}")
+
     snapshot = {
-        "captured_at": datetime.now(timezone.utc).isoformat(),
+        "captured_at": datetime.now(UTC).isoformat(),
         # The local calendar day of the capture; the demo shifts every date by (today - this).
         "captured_day": datetime.now().astimezone().date().isoformat(),
         "litter_daily": get(base, f"/api/litterbox/{q(box)}/daily?days={DAYS}"),
         "litter_drawer": drawer,
         "litter_cats_daily": get(base, f"/api/litterbox/{q(box)}/cats/daily?days={DAYS}"),
         "feeders": {
-            f["name"]: {
-                "daily": get(base, f"/api/feeder/{q(f['device_id'])}/daily?days={DAYS}"),
-                "visits_daily": get(base, f"/api/feeder/{q(f['device_id'])}/visits/daily?days={DAYS}"),
+            feeder["name"]: {
+                "daily": feeder_get(feeder, "daily"),
+                "visits_daily": feeder_get(feeder, "visits/daily"),
             }
-            for f in status["feeders"]
+            for feeder in status["feeders"]
         },
         "insights": {str(d): get(base, f"/api/insights?days={d}") for d in INSIGHT_DAYS},
     }

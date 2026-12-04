@@ -21,7 +21,7 @@ from redact import dump
 from cat_dash.adapters.litterrobot import event_from_activity, status_from_robot
 from cat_dash.config import Settings
 
-OUT = Path("data/probe/litterrobot")
+OUT = Path(__file__).resolve().parents[1] / "data" / "probe" / "litterrobot"
 
 
 async def main(listen_seconds: int) -> int:

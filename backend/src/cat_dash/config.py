@@ -10,6 +10,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from . import secrets
 
 PLACEHOLDER = "CHANGE_ME"
+# <repo>/backend (this file is <repo>/backend/src/cat_dash/config.py).
+BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
@@ -32,10 +34,11 @@ class Settings(BaseSettings):
     petlibro_poll_seconds: int = 60
     litterrobot_history_poll_seconds: int = 900
 
-    data_dir: Path = Path("data")
-    # The built dashboard: <repo>/frontend/dist, from `npm run build` in frontend/
-    # (this file is <repo>/backend/src/cat_dash/config.py).
-    frontend_dir: Path = Path(__file__).resolve().parents[3] / "frontend" / "dist"
+    # History DB and login tokens. A relative path is taken from backend/, not from wherever
+    # the server was started, so the same files are used every time.
+    data_dir: Path = BACKEND_DIR / "data"
+    # The built dashboard: <repo>/frontend/dist, from `npm run build` in frontend/.
+    frontend_dir: Path = BACKEND_DIR.parent / "frontend" / "dist"
     host: str = "127.0.0.1"
     port: int = 8000
 
@@ -55,6 +58,11 @@ class Settings(BaseSettings):
         if isinstance(value, str) and value.strip() in ("", PLACEHOLDER):
             return None
         return value
+
+    @field_validator("data_dir")
+    @classmethod
+    def _from_backend_dir(cls, value: Path) -> Path:
+        return value if value.is_absolute() else BACKEND_DIR / value
 
     # Passwords: an env var / .env value wins if set; otherwise the macOS Keychain
     # (store one with `uv run cat-dash-secrets set <integration>`).

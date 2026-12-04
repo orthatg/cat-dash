@@ -20,6 +20,13 @@ DEVICE_LIST_INTERVAL = timedelta(hours=1)
 # records since the last one seen, with a small overlap (duplicates are ignored).
 BACKFILL = timedelta(days=30)
 OVERLAP = timedelta(minutes=10)
+# What the dashboard misses when one of a feeder's calls fails (realInfo failing fails the poll).
+MISSING = {
+    "data_real_info": "its desiccant and problem reports",
+    "grain_status": "today's feeding totals",
+    "records": "its feeding history",
+    "plans": "its meal schedule",
+}
 
 
 class PetlibroAdapter:
@@ -59,8 +66,9 @@ class PetlibroAdapter:
         delay = self._poll
         while True:
             try:
-                await self.poll_once()
-                self._hub.set_error(NAME, None)
+                missing = await self.poll_once()
+                # Parts that failed show on the dashboard (or clear once they load again).
+                self._hub.set_error(NAME, "; ".join(missing) or None)
                 delay = self._poll
             except asyncio.CancelledError:
                 raise
@@ -75,18 +83,25 @@ class PetlibroAdapter:
                 delay = min(delay * 2, 900)
             await asyncio.sleep(delay)
 
-    async def poll_once(self) -> None:
+    async def poll_once(self) -> list[str]:
+        """Poll every feeder. Returns what couldn't be loaded, one sentence per feeder."""
         now = datetime.now(UTC)
         if self._devices_at is None or now - self._devices_at > DEVICE_LIST_INTERVAL:
             self._devices = await self._client.list_devices()
             self._devices_at = now
             self._save_token()
             _LOGGER.info("Petlibro devices: %d", len(self._devices))
+        missing = []
         for device in self._devices:
             if device.get("deviceSn"):
-                await self._poll_device(device, now)
+                failed = await self._poll_device(device, now)
+                if failed:
+                    parts = " or ".join(MISSING[key] for key in failed)
+                    missing.append(f"{parse.device_name(device)} didn't send {parts}")
+        return missing
 
-    async def _poll_device(self, device: dict, now: datetime) -> None:
+    async def _poll_device(self, device: dict, now: datetime) -> list[str]:
+        """Read one feeder into the store and the hub. Returns the calls that failed."""
         serial = str(device["deviceSn"])
         cursor_key = f"petlibro:{serial}:records_until"
         cursor = await self._store.get_state(cursor_key)
@@ -100,12 +115,14 @@ class PetlibroAdapter:
         }
         results = await asyncio.gather(*calls.values(), return_exceptions=True)
         data: dict[str, Any] = {}
+        failed: list[str] = []
         for key, result in zip(calls, results, strict=True):
             if isinstance(result, PetlibroAuthError):
                 raise result
             if isinstance(result, Exception):
                 _LOGGER.warning("Petlibro %s %s failed: %s", serial, key, result)
                 result = None
+                failed.append(key)
             data[key] = result
         if data["real_info"] is None:
             raise RuntimeError(f"Petlibro realInfo unavailable for {serial}")
@@ -136,6 +153,7 @@ class PetlibroAdapter:
             last_feed=await self._store.latest_feed_event(serial),
         )
         self._hub.update_feeder(status)
+        return [key for key in failed if key in MISSING]
 
     def _save_token(self) -> None:
         if self._token_path and self._client.token:

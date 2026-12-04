@@ -340,6 +340,20 @@ class Store:
 
         return [(_dt(r[0]), r[1]) for r in await self._run(read)]
 
+    async def litter_event_times(
+        self, device_id: str, code: str, after: datetime
+    ) -> list[datetime]:
+        """Times of the events with `code` after `after`, oldest first."""
+
+        def read():
+            return self._conn.execute(
+                "SELECT ts FROM litter_events WHERE device_id = ? AND code = ? AND ts > ?"
+                " ORDER BY ts",
+                (device_id, code, _ts(after)),
+            ).fetchall()
+
+        return [_dt(r[0]) for r in await self._run(read)]
+
     async def count_litter_events(
         self, device_id: str, code: str, after: datetime | None, before: datetime | None = None
     ) -> int:
