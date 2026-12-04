@@ -1,12 +1,15 @@
+import asyncio
 import contextlib
 import json
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import httpx
+import pytest
 import respx
 from pylitterbot.enums import LitterBoxStatus as LRStatus
 
+from cat_dash.adapters import petlibro as petlibro_adapter
 from cat_dash.adapters.litterrobot import LitterRobotAdapter, TokenFile
 from cat_dash.adapters.petlibro import PetlibroAdapter
 from cat_dash.hub import Hub
@@ -67,7 +70,8 @@ async def test_petlibro_poll_updates_hub_and_store(tmp_path):
         timezone="UTC",
         token_path=tmp_path / "token.txt",
     )
-    await adapter.poll_once()
+    # The failed meal schedule is reported, not just logged.
+    assert await adapter.poll_once() == ["SN1 didn't send its meal schedule"]
 
     feeder = hub.feeder("SN1")
     assert feeder and feeder.food_low is False and feeder.last_feed_portions == 2
@@ -85,6 +89,41 @@ async def test_petlibro_poll_updates_hub_and_store(tmp_path):
     start_ms = json.loads(work[-1].request.content)["startTime"]
     assert now_ms - start_ms <= 11 * 60 * 1000
     assert len(await store.pet_visits("SN1", datetime(2000, 1, 1, tzinfo=UTC))) == 1
+
+
+async def test_petlibro_missing_parts_show_then_clear(monkeypatch):
+    hub = Hub()
+    client = PetlibroClient("e@x.com", "pw")
+    adapter = PetlibroAdapter(hub, Store(":memory:"), client, timezone="UTC")
+    polls = iter(
+        [
+            [
+                "Octavius didn't send today's feeding totals or its meal schedule",
+                "Mipha didn't send its feeding history",
+            ],
+            [],
+        ]
+    )
+    shown = []
+
+    async def poll_once():
+        return next(polls)
+
+    async def sleep(_seconds):
+        shown.append(hub.snapshot().errors.get("petlibro"))
+        if len(shown) == 2:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(adapter, "poll_once", poll_once)
+    monkeypatch.setattr(petlibro_adapter.asyncio, "sleep", sleep)
+    with pytest.raises(asyncio.CancelledError):
+        await adapter._run()
+    await client.aclose()
+    assert shown == [
+        "Octavius didn't send today's feeding totals or its meal schedule; "
+        "Mipha didn't send its feeding history",
+        None,
+    ]
 
 
 class FakeRobot(SimpleNamespace):

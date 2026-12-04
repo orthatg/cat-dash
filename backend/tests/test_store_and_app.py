@@ -6,8 +6,35 @@ from fastapi.testclient import TestClient
 from cat_dash.app import create_app
 from cat_dash.config import Settings
 from cat_dash.hub import Hub
-from cat_dash.models import FeederStatus, FeedEvent, LitterEvent
+from cat_dash.models import FeederStatus, FeedEvent, LitterBoxStatus, LitterEvent
 from cat_dash.store import Store
+
+
+def hub_with_box(device_id: str = "box", **fields) -> Hub:
+    """A hub that knows one litter box (the history routes 404 for boxes it doesn't)."""
+    hub = Hub()
+    hub.update_litter_box(
+        LitterBoxStatus(
+            **{
+                "device_id": device_id,
+                "name": "Box",
+                "model": "LR4",
+                "serial": "S",
+                "online": True,
+                "powered_on": True,
+                "status_code": "RDY",
+                "status_text": "Ready",
+                "waste_drawer_percent": 0,
+                "waste_drawer_full": False,
+                "litter_level_percent": 90,
+                "cat_weight_lbs": None,
+                "sleeping": False,
+                "updated_at": datetime(2026, 11, 1, tzinfo=UTC),
+                **fields,
+            }
+        )
+    )
+    return hub
 
 
 @pytest.fixture
@@ -36,6 +63,17 @@ def test_settings_placeholders_mean_unconfigured(monkeypatch):
     monkeypatch.setenv("CATDASH_LITTERROBOT_USERNAME", "")
     settings = Settings(_env_file=None)
     assert not settings.petlibro_configured and not settings.litterrobot_configured
+
+
+def test_data_dir_is_backend_data_wherever_started(monkeypatch, tmp_path):
+    from cat_dash.config import BACKEND_DIR
+
+    monkeypatch.chdir(tmp_path)
+    assert Settings(_env_file=None).db_path == BACKEND_DIR / "data" / "cat_dash.sqlite3"
+    monkeypatch.setenv("CATDASH_DATA_DIR", "elsewhere")
+    assert Settings(_env_file=None).data_dir == BACKEND_DIR / "elsewhere"
+    monkeypatch.setenv("CATDASH_DATA_DIR", str(tmp_path))
+    assert Settings(_env_file=None).data_dir == tmp_path
 
 
 async def test_api_status_and_feeder_daily(store):
@@ -81,26 +119,68 @@ async def test_drawer_endpoint(store):
     t = datetime(2026, 11, 1, tzinfo=UTC)
     await store.add_drawer_levels("box", [(t, 80.0), (t + timedelta(days=4), 90.0)])
     await store.add_drawer_empties(
-        "box", [(t + timedelta(hours=1), 80.0), (t + timedelta(days=4, hours=1), 90.0)]
+        "box",
+        [
+            (t + timedelta(hours=1), 80.0),
+            (t + timedelta(days=4, hours=1), 90.0),
+            (t + timedelta(days=8, hours=1), 85.0),
+        ],
     )
+
+    def cycle(at: timedelta) -> LitterEvent:
+        return LitterEvent(
+            device_id="box", timestamp=t + at, code="CCC", text="Clean Cycle Complete"
+        )
+
     await store.add_litter_events(
         [
-            LitterEvent(
-                device_id="box",
-                timestamp=t + timedelta(days=d),
-                code="CCC",
-                text="Clean Cycle Complete",
-            )
-            for d in (1, 2, 3)
+            cycle(timedelta(0)),  # before the first empty: not counted
+            *(cycle(timedelta(days=d)) for d in (1, 2, 3)),
+            cycle(timedelta(days=4, hours=1)),  # at the second empty: counts toward it
+            cycle(timedelta(days=5)),
+            # Another code in the same window is not a clean cycle.
+            LitterEvent(device_id="box", timestamp=t + timedelta(days=6), code="CD", text="Cat"),
+            cycle(timedelta(days=9)),  # after the last empty: not counted
         ]
     )
-    app = create_app(Settings(_env_file=None), store=store, hub=Hub(), adapters=[])
+    app = create_app(Settings(_env_file=None), store=store, hub=hub_with_box(), adapters=[])
     with TestClient(app) as client:
         body = client.get("/api/litterbox/box/drawer?days=3650").json()
+    assert [e["clean_cycles"] for e in body["emptied"]] == [None, 4, 1]
     assert body["average_days_between_empties"] == 4.0
-    assert body["average_cycles_between_empties"] == 3.0
-    assert [e["clean_cycles"] for e in body["emptied"]] == [None, 3]
+    assert body["average_cycles_between_empties"] == 2.5
     assert len(body["levels"]) == 2
+
+
+async def test_drawer_endpoint_without_empties(store):
+    app = create_app(Settings(_env_file=None), store=store, hub=hub_with_box(), adapters=[])
+    with TestClient(app) as client:
+        body = client.get("/api/litterbox/box/drawer").json()
+    assert body["emptied"] == [] and body["last_emptied_at"] is None
+
+
+def test_unknown_devices_are_404(store):
+    """A wrong id must not look like a device with no history yet."""
+    app = create_app(Settings(_env_file=None), store=store, hub=hub_with_box(), adapters=[])
+    routes = [
+        "/api/litterbox/{id}/events",
+        "/api/litterbox/{id}/daily",
+        "/api/litterbox/{id}/cats/daily",
+        "/api/litterbox/{id}/levels",
+        "/api/litterbox/{id}/drawer",
+        "/api/litterbox/{id}/insight",
+        "/api/feeder/{id}/events",
+        "/api/feeder/{id}/daily",
+        "/api/feeder/{id}/visits",
+        "/api/feeder/{id}/visits/daily",
+    ]
+    with TestClient(app) as client:
+        for route in routes:
+            response = client.get(route.format(id="nope"))
+            assert response.status_code == 404, route
+            assert response.json()["detail"].startswith("Unknown ")
+        # The known box still answers.
+        assert client.get("/api/litterbox/box/daily").status_code == 200
 
 
 async def test_litter_daily_uses_median_weight(store):
@@ -117,7 +197,9 @@ async def test_litter_daily_uses_median_weight(store):
             for i, w in enumerate([5.4, 5.43, 15.99, 5.5])
         ]
     )
-    app = create_app(Settings(_env_file=None, timezone="UTC"), store=store, hub=Hub(), adapters=[])
+    app = create_app(
+        Settings(_env_file=None, timezone="UTC"), store=store, hub=hub_with_box(), adapters=[]
+    )
     with TestClient(app) as client:
         rows = client.get("/api/litterbox/box/daily?days=365").json()
     assert rows == [

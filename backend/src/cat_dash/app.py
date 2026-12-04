@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
+from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -23,7 +24,14 @@ from .cats import attribute
 from .config import Settings
 from .hub import Hub
 from .insights import meal_timing, merge_visits, visit_gaps
-from .models import DashboardStatus, DrawerEmptied, FeedEvent, LitterEvent, PetVisit
+from .models import (
+    DashboardStatus,
+    DrawerEmptied,
+    FeedEvent,
+    LitterBoxStatus,
+    LitterEvent,
+    PetVisit,
+)
 from .petlibro import PetlibroClient
 from .roomba import (
     MqttRoombaClient,
@@ -192,12 +200,20 @@ def create_app(
         return StreamingResponse(events(), media_type="text/event-stream")
 
     # --- litter box history ---
-    def require_litter_box(device_id: str) -> None:
-        if hub.litter_box(device_id) is None:
+    # A device the hub doesn't know answers 404, not an empty history that looks like "no data".
+    def require_litter_box(device_id: str) -> LitterBoxStatus:
+        box = hub.litter_box(device_id)
+        if box is None:
             raise HTTPException(404, "Unknown litter box")
+        return box
+
+    def require_feeder(device_id: str) -> None:
+        if hub.feeder(device_id) is None:
+            raise HTTPException(404, "Unknown feeder")
 
     @app.get("/api/litterbox/{device_id}/events", response_model=list[LitterEvent])
     async def litter_events(device_id: str, days: int = Query(7, ge=1, le=365)):
+        require_litter_box(device_id)
         return await store.litter_events(device_id, since(days))
 
     @app.get("/api/litterbox/{device_id}/daily")
@@ -207,6 +223,7 @@ def create_app(
         Median, not last: a box can log occasional readings far off the usual weight
         (e.g. ~15 lb among ~5.4 lb), which would otherwise become the day's value.
         """
+        require_litter_box(device_id)
         cycles: dict[str, int] = defaultdict(int)
         weights: dict[str, list[float]] = defaultdict(list)
         for event in await store.litter_events(device_id, since(days)):
@@ -229,8 +246,7 @@ def create_app(
     async def litter_cats_daily(device_id: str, days: int = Query(30, ge=1, le=365)) -> list[dict]:
         """Per cat per local day: litter box visits (weight readings) and median weight.
         Readings are matched to Whisker pet profiles by weight (see cat_dash.cats)."""
-        box = hub.litter_box(device_id)
-        cats = box.cats if box else []
+        cats = require_litter_box(device_id).cats
         readings: dict[tuple[str, str], list[float]] = defaultdict(list)
         for event in await store.litter_events(device_id, since(days)):
             if event.cat_weight_lbs is None:
@@ -250,13 +266,22 @@ def create_app(
     @app.get("/api/litterbox/{device_id}/levels")
     async def litter_levels(device_id: str, days: int = Query(7, ge=1, le=365)) -> list[dict]:
         """Waste drawer and litter level over time."""
+        require_litter_box(device_id)
         return await store.litter_snapshots(device_id, since(days))
 
     @app.get("/api/litterbox/{device_id}/drawer")
     async def litter_drawer(device_id: str, days: int = Query(90, ge=1, le=3650)) -> dict:
         """Waste drawer tracking: when it was emptied, how full it got, and the level
         after each clean cycle. Empties are inferred from the level falling to ~0."""
+        box = require_litter_box(device_id)
         empties = await store.drawer_empties(device_id)
+        # Every clean cycle since the first empty, read once; each empty counts the ones
+        # after the previous empty, up to and including its own time.
+        cycle_times = (
+            await store.litter_event_times(device_id, CLEAN_CYCLE_COMPLETE, after=empties[0][0])
+            if empties
+            else []
+        )
         history: list[DrawerEmptied] = []
         previous: datetime | None = None
         for ts, level_before in empties:
@@ -266,9 +291,7 @@ def create_app(
                     timestamp=ts,
                     level_before_percent=level_before,
                     clean_cycles=(
-                        await store.count_litter_events(
-                            device_id, CLEAN_CYCLE_COMPLETE, after=previous, before=ts
-                        )
+                        bisect_right(cycle_times, ts) - bisect_right(cycle_times, previous)
                         if previous
                         else None
                     ),
@@ -281,21 +304,20 @@ def create_app(
         intervals = [e.days_since_previous for e in history if e.days_since_previous]
         cycles = [e.clean_cycles for e in history if e.clean_cycles is not None]
         cutoff = since(days)
-        box = hub.litter_box(device_id)
         return {
-            "current_percent": box.waste_drawer_percent if box else None,
-            "current_state": box.waste_drawer_state if box else None,
+            "current_percent": box.waste_drawer_percent,
+            "current_state": box.waste_drawer_state,
             "last_emptied_at": previous,
             "days_since_emptied": (
                 round((datetime.now(UTC) - previous).total_seconds() / 86400, 2)
                 if previous
                 else None
             ),
-            "cycles_since_emptied": box.cycles_since_emptied if box else None,
-            "fill_rate_per_day": box.drawer_fill_rate_per_day if box else None,
-            "usual_empty_percent": box.drawer_usual_empty_percent if box else None,
-            "needs_emptying_at": box.drawer_needs_emptying_at if box else None,
-            "full_at": box.drawer_full_at if box else None,
+            "cycles_since_emptied": box.cycles_since_emptied,
+            "fill_rate_per_day": box.drawer_fill_rate_per_day,
+            "usual_empty_percent": box.drawer_usual_empty_percent,
+            "needs_emptying_at": box.drawer_needs_emptying_at,
+            "full_at": box.drawer_full_at,
             "average_days_between_empties": (
                 round(sum(intervals) / len(intervals), 2) if intervals else None
             ),
@@ -327,11 +349,13 @@ def create_app(
     # --- feeder history ---
     @app.get("/api/feeder/{device_id}/events", response_model=list[FeedEvent])
     async def feeder_events(device_id: str, days: int = Query(7, ge=1, le=365)):
+        require_feeder(device_id)
         return await store.feed_events(device_id, since(days))
 
     @app.get("/api/feeder/{device_id}/daily")
     async def feeder_daily(device_id: str, days: int = Query(30, ge=1, le=365)) -> list[dict]:
         """Portions dispensed and number of feeds per local day."""
+        require_feeder(device_id)
         portions: dict[str, int] = defaultdict(int)
         feeds: dict[str, int] = defaultdict(int)
         for event in await store.feed_events(device_id, since(days)):
@@ -345,6 +369,7 @@ def create_app(
     @app.get("/api/feeder/{device_id}/visits", response_model=list[PetVisit])
     async def feeder_visits(device_id: str, days: int = Query(7, ge=1, le=365)):
         """Each RFID-identified eating visit (cat, time, seconds)."""
+        require_feeder(device_id)
         return await store.pet_visits(device_id, since(days))
 
     @app.get("/api/insights")
@@ -386,6 +411,7 @@ def create_app(
         device_id: str, days: int = Query(30, ge=1, le=365)
     ) -> list[dict]:
         """Per cat per local day: number of visits and total seconds eating."""
+        require_feeder(device_id)
         totals: dict[tuple[str, str], list[int]] = defaultdict(lambda: [0, 0])
         for visit in await store.pet_visits(device_id, since(days)):
             key = (local_day(visit.timestamp), visit.pet_name or "Unknown")

@@ -28,7 +28,7 @@ uv run python scripts/probe_petlibro.py
 uv run python scripts/probe_litterrobot.py 300   # listens 5 min for live pushes
 ```
 
-Redacted raw dumps land in `data/probe/` (git-ignored).
+Redacted raw dumps land in `backend/data/probe/` (git-ignored).
 
 ## Run
 
@@ -68,5 +68,6 @@ vendor-neutral models in `models.py`.
 
 ## Local files (git-ignored)
 
-`data/cat_dash.sqlite3` (history), `data/litterrobot_tokens.json` and
-`data/petlibro_token.txt` (login tokens, mode 600, so restarts don't resend passwords).
+In `backend/data/`, wherever the server is started from: `cat_dash.sqlite3` (history),
+`litterrobot_tokens.json` and `petlibro_token.txt` (login tokens, mode 600, so restarts
+don't resend passwords). Set `CATDASH_DATA_DIR` to use another folder.

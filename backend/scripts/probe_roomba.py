@@ -18,7 +18,7 @@ from cat_dash.config import Settings
 from cat_dash.roomba import MqttRoombaClient, RoombaError
 from cat_dash.roomba.parse import parse_status
 
-OUT = Path("data/probe/roomba")
+OUT = Path(__file__).resolve().parents[1] / "data" / "probe" / "roomba"
 # Network/identity fields in the robot's state, on top of redact.SENSITIVE.
 EXTRA = {
     "netinfo",

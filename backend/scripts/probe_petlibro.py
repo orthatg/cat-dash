@@ -20,7 +20,7 @@ from cat_dash.config import Settings
 from cat_dash.petlibro import PetlibroClient, PetlibroError
 from cat_dash.petlibro.parse import feed_events, feeder_status, pet_visits
 
-OUT = Path("data/probe/petlibro")
+OUT = Path(__file__).resolve().parents[1] / "data" / "probe" / "petlibro"
 
 
 async def main() -> int:
