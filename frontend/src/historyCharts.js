@@ -10,9 +10,9 @@ import { SLOTS, dayList } from "./derive.js";
 const LITTER = "var(--litter-mark)";
 
 const noon = (isoDay) => {
-  const d = parseDay(isoDay);
-  d.setHours(12);
-  return d;
+  const date = parseDay(isoDay);
+  date.setHours(12);
+  return date;
 };
 
 /** Every chart spec for `history` over `days`. `colors`: { catColors, feederColors, feederCats }. */
@@ -22,8 +22,8 @@ export function historyCharts(history, days, colors, now = Date.now()) {
     days,
     daysList,
     labels: daysList.map(shortDay),
-    titles: daysList.map((d) =>
-      parseDay(d).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }),
+    titles: daysList.map((day) =>
+      parseDay(day).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }),
     ),
     domain: [new Date(now - days * 86_400_000), new Date(now)],
     now,
@@ -40,11 +40,11 @@ export function litterCharts({ box, daily, drawer, cats }, ctx, multipleBoxes, {
   const prefix = multipleBoxes ? `${box.name}: ` : "";
   const { daysList, labels, titles, domain } = ctx;
   const cards = [];
-  const byDay = Object.fromEntries(daily.map((d) => [d.date, d]));
+  const byDay = Object.fromEntries(daily.map((row) => [row.date, row]));
 
   // Clean cycles per day
-  const cycles = daysList.map((d) => byDay[d]?.clean_cycles ?? 0);
-  const avg = cycles.reduce((a, b) => a + b, 0) / Math.max(1, cycles.length);
+  const cycles = daysList.map((day) => byDay[day]?.clean_cycles ?? 0);
+  const avg = cycles.reduce((sum, count) => sum + count, 0) / Math.max(1, cycles.length);
   cards.push({
     title: `${prefix}Clean cycles per day`,
     sub: `Average ${number(avg, 1)} a day`,
@@ -55,24 +55,31 @@ export function litterCharts({ box, daily, drawer, cats }, ctx, multipleBoxes, {
         titles,
         ariaLabel: "Clean cycles per day",
         series: [{ name: "Clean cycles", color: LITTER, values: cycles }],
-        format: (v) => number(v),
+        format: (value) => number(value),
       }),
-    table: { columns: ["Date", "Clean cycles"], rows: daysList.map((d, i) => [titles[i], cycles[i]]).reverse() },
+    table: {
+      columns: ["Date", "Clean cycles"],
+      rows: daysList.map((day, index) => [titles[index], cycles[index]]).reverse(),
+    },
   });
 
   // Litter box visits per day, by cat (matched by weight to Whisker pet profiles)
-  const catNames = [...new Set(cats.map((r) => r.cat))].sort(
-    (a, b) => (a === "Unknown") - (b === "Unknown") || a.localeCompare(b),
+  const catNames = [...new Set(cats.map((row) => row.cat))].sort(
+    (first, second) => (first === "Unknown") - (second === "Unknown") || first.localeCompare(second),
   );
   if (catNames.length) {
     const series = catNames.map((cat) => {
-      const byCatDay = Object.fromEntries(cats.filter((r) => r.cat === cat).map((r) => [r.date, r.visits]));
-      return { name: cat, color: catColors[cat] || "var(--text-muted)", values: daysList.map((d) => byCatDay[d] ?? 0) };
+      const byCatDay = Object.fromEntries(cats.filter((row) => row.cat === cat).map((row) => [row.date, row.visits]));
+      return {
+        name: cat,
+        color: catColors[cat] || "var(--text-muted)",
+        values: daysList.map((day) => byCatDay[day] ?? 0),
+      };
     });
     cards.push({
       title: `${prefix}Litter box visits per day`,
       sub: "By cat, matched by weight to the Whisker pet profiles",
-      legend: series.map((s) => ({ name: s.name, color: s.color, kind: "rect" })),
+      legend: series.map((entry) => ({ name: entry.name, color: entry.color, kind: "rect" })),
       draw: (el) =>
         columnChart(el, {
           categories: daysList,
@@ -80,22 +87,22 @@ export function litterCharts({ box, daily, drawer, cats }, ctx, multipleBoxes, {
           titles,
           series,
           ariaLabel: "Litter box visits per day by cat",
-          format: (v) => number(v),
+          format: (value) => number(value),
         }),
       table: {
-        columns: ["Date", ...series.map((s) => s.name)],
-        rows: daysList.map((d, i) => [titles[i], ...series.map((s) => s.values[i])]).reverse(),
+        columns: ["Date", ...series.map((entry) => entry.name)],
+        rows: daysList.map((day, index) => [titles[index], ...series.map((entry) => entry.values[index])]).reverse(),
       },
     });
   }
 
   // Waste drawer level, with each inferred empty marked
-  const levels = drawer.levels.map((l) => ({ t: new Date(l.timestamp), v: l.percent }));
-  const empties = drawer.emptied.map((e) => ({
-    t: new Date(e.timestamp),
+  const levels = drawer.levels.map((level) => ({ t: new Date(level.timestamp), v: level.percent }));
+  const empties = drawer.emptied.map((emptying) => ({
+    t: new Date(emptying.timestamp),
     v: 0,
     color: LITTER,
-    note: `Emptied (was ${number(e.level_before_percent)}%${e.clean_cycles != null ? `, ${e.clean_cycles} cycles` : ""})`,
+    note: `Emptied (was ${number(emptying.level_before_percent)}%${emptying.clean_cycles != null ? `, ${emptying.clean_cycles} cycles` : ""})`,
   }));
   const every = drawer.average_days_between_empties
     ? `Emptied every ~${number(drawer.average_days_between_empties, 1)} days (~${number(drawer.average_cycles_between_empties)} cycles)`
@@ -138,7 +145,7 @@ export function litterCharts({ box, daily, drawer, cats }, ctx, multipleBoxes, {
         yMin: 0,
         yMax: 100,
         ariaLabel: "Waste drawer level",
-        format: (v) => `${number(v)}%`,
+        format: (value) => `${number(value)}%`,
         titleFormat: longDateTime,
         tolerance: 45 * 60_000,
       }),
@@ -147,11 +154,11 @@ export function litterCharts({ box, daily, drawer, cats }, ctx, multipleBoxes, {
       rows: drawer.emptied
         .slice()
         .reverse()
-        .map((e) => [
-          longDateTime(e.timestamp),
-          `${number(e.level_before_percent)}%`,
-          e.clean_cycles ?? "—",
-          e.days_since_previous != null ? number(e.days_since_previous, 1) : "—",
+        .map((emptying) => [
+          longDateTime(emptying.timestamp),
+          `${number(emptying.level_before_percent)}%`,
+          emptying.clean_cycles ?? "—",
+          emptying.days_since_previous != null ? number(emptying.days_since_previous, 1) : "—",
         ]),
     },
   });
@@ -200,18 +207,18 @@ export function foodCharts(feeds, ctx, { catColors, feederColors, feederCats }) 
 
   // Food dispensed per day, one series per feeder
   const series = feeds.map(({ feeder, daily }) => {
-    const byDay = Object.fromEntries(daily.map((d) => [d.date, d.portions]));
+    const byDay = Object.fromEntries(daily.map((row) => [row.date, row.portions]));
     const cats = feederCats[feeder.device_id] || [];
     return {
       name: cats.length ? `${cats.join(" & ")} (${feeder.name})` : feeder.name,
       color: feederColors[feeder.device_id] || SLOTS[0],
-      values: daysList.map((d) => byDay[d] ?? 0),
+      values: daysList.map((day) => byDay[day] ?? 0),
     };
   });
   cards.push({
     title: "Food dispensed per day",
     sub: "Portions (1 portion = 1/12 cup)",
-    legend: series.map((s) => ({ name: s.name, color: s.color, kind: "rect" })),
+    legend: series.map((entry) => ({ name: entry.name, color: entry.color, kind: "rect" })),
     draw: (el) =>
       columnChart(el, {
         categories: daysList,
@@ -219,17 +226,17 @@ export function foodCharts(feeds, ctx, { catColors, feederColors, feederCats }) 
         titles,
         series,
         ariaLabel: "Food dispensed per day",
-        format: (v) => number(v),
+        format: (value) => number(value),
       }),
     table: {
-      columns: ["Date", ...series.map((s) => s.name)],
-      rows: daysList.map((d, i) => [titles[i], ...series.map((s) => s.values[i])]).reverse(),
+      columns: ["Date", ...series.map((entry) => entry.name)],
+      rows: daysList.map((day, index) => [titles[index], ...series.map((entry) => entry.values[index])]).reverse(),
     },
   });
 
   // Time eating per cat per day (RFID)
   const catSeries = feeds.flatMap(({ feeder, visits }) => {
-    const cats = [...new Set(visits.map((v) => v.pet_name))].sort();
+    const cats = [...new Set(visits.map((visit) => visit.pet_name))].sort();
     return cats.map((cat) => ({
       name: cats.length > 1 || feeds.length > 1 ? `${cat} (${feeder.name})` : cat,
       color: catColors[cat] || "var(--text-muted)",
@@ -246,7 +253,7 @@ export function foodCharts(feeds, ctx, { catColors, feederColors, feederCats }) 
   cards.push({
     title: "Time eating per day",
     sub: "Minutes at the feeder, by cat (RFID)",
-    legend: catSeries.map((s) => ({ name: s.name, color: s.color, kind: "line" })),
+    legend: catSeries.map((entry) => ({ name: entry.name, color: entry.color, kind: "line" })),
     draw: (el) =>
       lineChart(el, {
         series: catSeries,
@@ -254,14 +261,16 @@ export function foodCharts(feeds, ctx, { catColors, feederColors, feederCats }) 
         yMin: 0,
         endLabels: catSeries.length <= 4,
         ariaLabel: "Time eating per day",
-        format: (v) => `${number(v)} min`,
-        titleFormat: (t) => shortDay(t),
+        format: (value) => `${number(value)} min`,
+        titleFormat: (time) => shortDay(time),
       }),
     table: {
       columns: ["Date", "Cat", "Minutes", "Visits"],
       rows: catSeries
-        .flatMap((s) => s.points.map((p) => [p.date, s.name, number(p.v, 1), p.extra.split(" ")[0]]))
-        .sort((a, b) => b[0].localeCompare(a[0]))
+        .flatMap((entry) =>
+          entry.points.map((point) => [point.date, entry.name, number(point.v, 1), point.extra.split(" ")[0]]),
+        )
+        .sort((first, second) => second[0].localeCompare(first[0]))
         .map(([date, ...rest]) => [shortDay(date), ...rest]),
     },
   });

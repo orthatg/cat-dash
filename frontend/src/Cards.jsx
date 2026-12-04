@@ -19,25 +19,25 @@ function CardHead({ icon, label }) {
 const TAG = { critical: "Now", warning: "Soon" };
 
 /** The cat's face when the problem is about a cat, otherwise the problem's icon. */
-function AlertPic({ p, catColors }) {
-  if (p.cat) return <CatAvatar name={p.cat} color={catColors[p.cat]} />;
+function AlertPic({ item, catColors }) {
+  if (item.cat) return <CatAvatar name={item.cat} color={catColors[item.cat]} />;
   return (
     <span className="alert-icon">
-      <Pictogram name={p.icon} size={30} />
+      <Pictogram name={item.icon} size={30} />
     </span>
   );
 }
 
-function Alert({ p, catColors }) {
+function Alert({ item, catColors }) {
   return (
-    <div className="alert" data-level={p.level} role={p.level === "critical" ? "alert" : "status"}>
-      <AlertPic p={p} catColors={catColors} />
+    <div className="alert" data-level={item.level} role={item.level === "critical" ? "alert" : "status"}>
+      <AlertPic item={item} catColors={catColors} />
       <div className="alert-body">
         <p className="alert-title">
-          <span>{p.title}</span>
-          <span className="alert-tag">{TAG[p.level] || ""}</span>
+          <span>{item.title}</span>
+          <span className="alert-tag">{TAG[item.level] || ""}</span>
         </p>
-        {p.hint && <p className="alert-hint">{p.hint}</p>}
+        {item.hint && <p className="alert-hint">{item.hint}</p>}
       </div>
     </div>
   );
@@ -56,8 +56,8 @@ export const AttentionBar = cardMemo(function AttentionBar({ readout, catColors 
           </p>
         </div>
       )}
-      {readout.items.map((p) => (
-        <Alert key={`${p.source}-${p.title}`} p={p} catColors={catColors} />
+      {readout.items.map((item) => (
+        <Alert key={`${item.source}-${item.title}`} item={item} catColors={catColors} />
       ))}
     </section>
   );
@@ -67,10 +67,10 @@ export const AttentionBar = cardMemo(function AttentionBar({ readout, catColors 
 export const ErrorsBanner = cardMemo(function ErrorsBanner({ messages }) {
   return (
     <div className="errors" hidden={!messages.length}>
-      {messages.map((m) => (
-        <p key={m}>
+      {messages.map((message) => (
+        <p key={message}>
           <Pictogram name="alert" size={16} />
-          <span>{m}</span>
+          <span>{message}</span>
         </p>
       ))}
     </div>
@@ -80,15 +80,23 @@ export const ErrorsBanner = cardMemo(function ErrorsBanner({ messages }) {
 // ---------- waste drawer ----------
 
 /** `d` from readDrawer. */
-export const DrawerCard = cardMemo(function DrawerCard({ d }) {
+export const DrawerCard = cardMemo(function DrawerCard({ drawer }) {
   return (
-    <section className="card card-drawer" data-level={d.level} aria-label="Waste drawer">
+    <section className="card card-drawer" data-level={drawer.level} aria-label="Waste drawer">
       <CardHead icon="drawer" label="Waste drawer" />
       <div className="dial">
-        <Ring size={200} radius={84} width={16} fraction={d.p} cls="ring-drawer" mark={d.mark} label={d.ringLabel} />
+        <Ring
+          size={200}
+          radius={84}
+          width={16}
+          fraction={drawer.p}
+          cls="ring-drawer"
+          mark={drawer.mark}
+          label={drawer.ringLabel}
+        />
         <div className="dial-read">
           <p className="dial-num">
-            <span>{number(d.percent)}</span>
+            <span>{number(drawer.percent)}</span>
             <span className="dial-unit">%</span>
           </p>
           <p className="dial-dir">
@@ -100,10 +108,10 @@ export const DrawerCard = cardMemo(function DrawerCard({ d }) {
       <div className="card-read">
         <p className="card-kicker">
           <Pictogram name="calendar" size={16} />
-          <span>{d.kicker}</span>
+          <span>{drawer.kicker}</span>
         </p>
-        <p className="card-value">{d.when}</p>
-        {d.sub && <p className="card-sub">{d.sub}</p>}
+        <p className="card-value">{drawer.when}</p>
+        {drawer.sub && <p className="card-sub">{drawer.sub}</p>}
       </div>
     </section>
   );
@@ -118,23 +126,28 @@ const SAND = "M19 40H131L121 106a10 10 0 0 1-10 8H39a10 10 0 0 1-10-8Z";
 const GRAIN = "M32.1 54H117.9M34.5 70H115.5M37 86H113M39.2 101H110.8";
 
 /** `l` from readLitter. */
-export const LitterCard = cardMemo(function LitterCard({ l }) {
-  const named = l.tubLabel != null;
-  const sand = l.fill > 0;
+export const LitterCard = cardMemo(function LitterCard({ litter }) {
+  const named = litter.tubLabel != null;
+  const sand = litter.fill > 0;
   return (
-    <section className="card card-litter" data-level={l.level} data-hopper={l.hopper?.level} aria-label="Litter">
+    <section
+      className="card card-litter"
+      data-level={litter.level}
+      data-hopper={litter.hopper?.level}
+      aria-label="Litter"
+    >
       <CardHead icon="litter" label="Litter" />
       <div className="tub-disc">
         <svg
           className="tub"
           viewBox="0 0 150 120"
-          style={{ "--fill": l.fill }}
-          {...(named ? { role: "img", "aria-label": l.tubLabel } : { "aria-hidden": "true" })}
+          style={{ "--fill": litter.fill }}
+          {...(named ? { role: "img", "aria-label": litter.tubLabel } : { "aria-hidden": "true" })}
         >
           <rect className="tub-rim" x={6} y={20} width={138} height={8} rx={4} />
           <path className="tub-body" d="M16 28h118l-12 78a10 10 0 0 1-10 8H38a10 10 0 0 1-10-8L16 28Z" />
           {sand && <path className="tub-sand" d={SAND} />}
-          {sand && !l.low && (
+          {sand && !litter.low && (
             <g className="tub-grains">
               {/* Spans the tub's inside, so the grains are trimmed against the same box as the sand. */}
               <rect x={19} y={40} width={112} height={74} fill="none" />
@@ -142,17 +155,24 @@ export const LitterCard = cardMemo(function LitterCard({ l }) {
             </g>
           )}
         </svg>
-        {l.hopper && (
-          <Ring size={220} radius={105} width={10} fraction={l.hopper.p} cls="ring-hopper" label={l.hopper.label} />
+        {litter.hopper && (
+          <Ring
+            size={220}
+            radius={105}
+            width={10}
+            fraction={litter.hopper.p}
+            cls="ring-hopper"
+            label={litter.hopper.label}
+          />
         )}
       </div>
       <div className="card-read">
         <p className="card-value">
-          <Pictogram name={l.low ? "alert" : "check"} size={24} />
-          <span>{l.word}</span>
+          <Pictogram name={litter.low ? "alert" : "check"} size={24} />
+          <span>{litter.word}</span>
         </p>
-        <p className="card-sub" title={l.hopper?.why}>
-          {l.sub}
+        <p className="card-sub" title={litter.hopper?.why}>
+          {litter.sub}
         </p>
       </div>
     </section>
@@ -193,13 +213,13 @@ function BoxPic({ cat, catColors }) {
 }
 
 /** `c` from readCleaning. */
-export const CleaningCard = cardMemo(function CleaningCard({ c, catColors }) {
+export const CleaningCard = cardMemo(function CleaningCard({ cleaning, catColors }) {
   return (
     <section className="card card-cleaning" aria-label="Cleaning">
       <CardHead icon="sparkle" label="Cleaning" />
-      {c.box && <CleanRow row={c.box} pic={<BoxPic cat={c.box.cat} catColors={catColors} />} />}
+      {cleaning.box && <CleanRow row={cleaning.box} pic={<BoxPic cat={cleaning.box.cat} catColors={catColors} />} />}
       <CleanRow
-        row={c.roomba}
+        row={cleaning.roomba}
         pic={
           <span className="row-pic">
             <Pictogram name="robot" size={36} />
@@ -334,19 +354,19 @@ export const GapsTile = cardMemo(function GapsTile({ gaps, catColors }) {
       </h2>
       <p className="tile-note">Hours between visits, share of all gaps</p>
       {gaps.length ? (
-        gaps.map((g) => (
+        gaps.map((gap) => (
           <Insight
-            key={g.name}
-            name={g.name}
-            color={catColors[g.name]}
-            headline={<span>{g.headline}</span>}
-            sub={g.sub}
-            chart={g.chart}
+            key={gap.name}
+            name={gap.name}
+            color={catColors[gap.name]}
+            headline={<span>{gap.headline}</span>}
+            sub={gap.sub}
+            chart={gap.chart}
             options={{
               height: 84,
               line: true,
-              format: (v) => `${number(v)}%`,
-              ariaLabel: `${g.name}: time between litter box visits`,
+              format: (value) => `${number(value)}%`,
+              ariaLabel: `${gap.name}: time between litter box visits`,
             }}
           />
         ))
@@ -369,24 +389,24 @@ export const MealsTile = cardMemo(function MealsTile({ meals, catColors }) {
       </h2>
       <p className="tile-note">Litter box visits before and after each meal. Line = chance (1×).</p>
       {meals.length ? (
-        meals.map((m) => (
+        meals.map((meal) => (
           <Insight
-            key={m.name}
-            name={m.name}
-            color={catColors[m.name]}
-            sub={m.sub}
-            chart={m.chart}
+            key={meal.name}
+            name={meal.name}
+            color={catColors[meal.name]}
+            sub={meal.sub}
+            chart={meal.chart}
             headline={
               <>
-                <span>{m.ratio}</span>
+                <span>{meal.ratio}</span>
                 <span className="unit">×</span>
               </>
             }
             options={{
               height: 84,
               reference: { value: 1, label: "" },
-              format: (v) => `${number(v, 1)}×`,
-              ariaLabel: `${m.name}: litter box visits around meals, relative to chance`,
+              format: (value) => `${number(value, 1)}×`,
+              ariaLabel: `${meal.name}: litter box visits around meals, relative to chance`,
             }}
           />
         ))

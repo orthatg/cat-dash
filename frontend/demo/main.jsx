@@ -14,7 +14,7 @@ function DemoPage() {
   return (
     <Dashboard
       badge={<span className="demo-badge">Demo</span>}
-      headerExtra={<GearButton open={open} onToggle={() => setOpen((o) => !o)} buttonRef={gearRef} />}
+      headerExtra={<GearButton open={open} onToggle={() => setOpen((wasOpen) => !wasOpen)} buttonRef={gearRef} />}
     >
       <DemoPanel open={open} onClose={close} gearRef={gearRef} />
     </Dashboard>

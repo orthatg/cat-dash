@@ -43,22 +43,22 @@ afterEach(() => {
 
 /** Everything the page reads for one demo scenario. */
 function readScenario(/** @type {string} */ id) {
-  const s = scenario(id);
-  const status = statusJson(s, NOW);
+  const config = scenario(id);
+  const status = statusJson(config, NOW);
   /** @type {RoombaWatch} */
   let roomba;
   try {
-    roomba = { phase: "ok", data: roombaJson(s, NOW), failure: null };
+    roomba = { phase: "ok", data: roombaJson(config, NOW), failure: null };
   } catch (err) {
-    const e = /** @type {{ status: number }} */ (err);
+    const httpError = /** @type {{ status: number }} */ (err);
     roomba =
-      e.status === 503
+      httpError.status === 503
         ? { phase: "unconfigured", data: null, failure: null }
-        : { phase: "error", data: null, failure: { status: e.status } };
+        : { phase: "error", data: null, failure: { status: httpError.status } };
   }
   /** @type {Record<string, string[]>} */
   const feederCats = Object.fromEntries(
-    status.feeders.map((f) => [f.device_id, [FEEDERS[/** @type {keyof FEEDERS} */ (f.name)]]]),
+    status.feeders.map((feeder) => [feeder.device_id, [FEEDERS[/** @type {keyof FEEDERS} */ (feeder.name)]]]),
   );
   const box = status.litter_boxes[0];
   return {
@@ -73,118 +73,118 @@ function readScenario(/** @type {string} */ id) {
 }
 
 /** @typedef {ReturnType<typeof readScenario>} Read */
-const titles = (/** @type {Read} */ r) => r.attention.items.map((i) => i.title);
+const titles = (/** @type {Read} */ read) => read.attention.items.map((item) => item.title);
 
 /** @type {Record<string, (r: Read) => void>} */
 const expectations = {
-  "all-clear": (r) => {
-    expect(r.attention.level).toBe("ok");
-    expect(r.attention.calm).toMatch(/^Next: empty the drawer by /);
-    expect(r.drawer).toMatchObject({ level: "ok", kicker: "Empty by" });
-    expect(r.litter).toMatchObject({ level: "good", word: "Good", fill: 0.7 });
-    expect(r.cleaning.box).toMatchObject({
+  "all-clear": (read) => {
+    expect(read.attention.level).toBe("ok");
+    expect(read.attention.calm).toMatch(/^Next: empty the drawer by /);
+    expect(read.drawer).toMatchObject({ level: "ok", kicker: "Empty by" });
+    expect(read.litter).toMatchObject({ level: "good", word: "Good", fill: 0.7 });
+    expect(read.cleaning.box).toMatchObject({
       kind: "ok",
       title: "Cleaned 48\u00a0min\u00a0ago",
       sub: "After Zora's visit",
     });
-    expect(r.cleaning.roomba).toMatchObject({ kind: "ok", label: "Roomba · Geoffrey" });
-    expect(r.errors).toEqual([]);
-    expect(r.updated?.stale).toBe(false);
+    expect(read.cleaning.roomba).toMatchObject({ kind: "ok", label: "Roomba · Geoffrey" });
+    expect(read.errors).toEqual([]);
+    expect(read.updated?.stale).toBe(false);
   },
-  "drawer-due": (r) => {
-    expect(titles(r)).toEqual(["Time to empty the drawer (89%)"]);
-    expect(r.attention.level).toBe("warning");
-    expect(r.drawer).toMatchObject({ level: "due", when: "Empty it today", kicker: "Usually emptied at 87%" });
+  "drawer-due": (read) => {
+    expect(titles(read)).toEqual(["Time to empty the drawer (89%)"]);
+    expect(read.attention.level).toBe("warning");
+    expect(read.drawer).toMatchObject({ level: "due", when: "Empty it today", kicker: "Usually emptied at 87%" });
   },
-  "drawer-full": (r) => {
-    expect(titles(r)).toEqual(["Waste drawer is full (100%)"]);
-    expect(r.attention.items[0].hint).toMatch(/A cat has visited since the last clean/);
-    expect(r.drawer).toMatchObject({ level: "full", when: "Empty it now", sub: "The box has stopped cleaning" });
-    expect(r.cleaning.box).toMatchObject({ kind: "critical", title: "Not cleaning" });
-    expect(r.cleaning.box?.sub).toMatch(/^Waiting for the drawer · Zora visited 25 min ago · last clean /);
+  "drawer-full": (read) => {
+    expect(titles(read)).toEqual(["Waste drawer is full (100%)"]);
+    expect(read.attention.items[0].hint).toMatch(/A cat has visited since the last clean/);
+    expect(read.drawer).toMatchObject({ level: "full", when: "Empty it now", sub: "The box has stopped cleaning" });
+    expect(read.cleaning.box).toMatchObject({ kind: "critical", title: "Not cleaning" });
+    expect(read.cleaning.box?.sub).toMatch(/^Waiting for the drawer · Zora visited 25 min ago · last clean /);
   },
-  "litter-refill": (r) => {
-    expect(titles(r)).toEqual(["Litter needs a refill"]);
-    expect(r.litter).toMatchObject({
+  "litter-refill": (read) => {
+    expect(titles(read)).toEqual(["Litter needs a refill"]);
+    expect(read.litter).toMatchObject({
       word: "Needs refill",
       low: true,
       fill: 0.3,
       tubLabel: "Litter is low and needs a refill",
     });
   },
-  "litter-empty": (r) => {
-    expect(titles(r)).toEqual(["Out of litter"]);
-    expect(r.attention.level).toBe("critical");
-    expect(r.litter).toMatchObject({ word: "Empty", sub: "Refill the box" });
+  "litter-empty": (read) => {
+    expect(titles(read)).toEqual(["Out of litter"]);
+    expect(read.attention.level).toBe("critical");
+    expect(read.litter).toMatchObject({ word: "Empty", sub: "Refill the box" });
   },
-  "hopper-low": (r) => {
-    expect(r.attention.level).toBe("ok");
-    expect(r.litter.hopper).toMatchObject({ level: "low", p: 0.15 });
-    expect(r.litter.fill).toBe(0.15);
+  "hopper-low": (read) => {
+    expect(read.attention.level).toBe("ok");
+    expect(read.litter.hopper).toMatchObject({ level: "low", p: 0.15 });
+    expect(read.litter.fill).toBe(0.15);
   },
-  "hopper-empty": (r) => {
-    expect(titles(r)).toEqual(["Time to empty the drawer (89%)", "Hopper is likely out of litter"]);
-    expect(r.litter.hopper).toMatchObject({ level: "empty", p: 0, text: "Hopper is likely out: refill it" });
-    expect(r.litter.fill).toBe(0);
+  "hopper-empty": (read) => {
+    expect(titles(read)).toEqual(["Time to empty the drawer (89%)", "Hopper is likely out of litter"]);
+    expect(read.litter.hopper).toMatchObject({ level: "empty", p: 0, text: "Hopper is likely out: refill it" });
+    expect(read.litter.fill).toBe(0);
   },
-  "cleaning-now": (r) => {
-    expect(r.attention.level).toBe("ok");
-    expect(r.cleaning.box).toMatchObject({ kind: "info", title: "Cleaning now", sub: "Zora visited 11 min ago" });
+  "cleaning-now": (read) => {
+    expect(read.attention.level).toBe("ok");
+    expect(read.cleaning.box).toMatchObject({ kind: "info", title: "Cleaning now", sub: "Zora visited 11 min ago" });
   },
-  "cat-waiting": (r) => {
-    expect(r.cleaning.box).toMatchObject({ kind: "info", title: `Cleans in ${CLEAN_WAIT_MIN} min`, cat: "Maui" });
+  "cat-waiting": (read) => {
+    expect(read.cleaning.box).toMatchObject({ kind: "info", title: `Cleans in ${CLEAN_WAIT_MIN} min`, cat: "Maui" });
   },
-  "clean-overdue": (r) => {
-    expect(titles(r)).toEqual(["Clean cycle didn't run"]);
-    expect(r.cleaning.box).toMatchObject({ kind: "critical", title: "Clean didn't run" });
+  "clean-overdue": (read) => {
+    expect(titles(read)).toEqual(["Clean cycle didn't run"]);
+    expect(read.cleaning.box).toMatchObject({ kind: "critical", title: "Clean didn't run" });
   },
-  "box-fault": (r) => {
-    expect(titles(r)).toEqual(["Dump and home position fault"]);
-    expect(r.cleaning.box).toMatchObject({ kind: "critical", title: "Not cleaning" });
+  "box-fault": (read) => {
+    expect(titles(read)).toEqual(["Dump and home position fault"]);
+    expect(read.cleaning.box).toMatchObject({ kind: "critical", title: "Not cleaning" });
   },
-  "box-offline": (r) => {
-    expect(titles(r)).toEqual(["Litter box is offline"]);
-    expect(r.cleaning.box).toMatchObject({ kind: "critical", title: "Offline" });
+  "box-offline": (read) => {
+    expect(titles(read)).toEqual(["Litter box is offline"]);
+    expect(read.cleaning.box).toMatchObject({ kind: "critical", title: "Offline" });
   },
-  "feeder-blocked": (r) => {
-    expect(titles(r)).toEqual(["Maui's feeder is blocked"]);
-    expect(r.attention.items[0]).toMatchObject({ cat: "Maui", icon: "bowlEmpty" });
-    expect(r.attention.items[0].hint).toMatch(
+  "feeder-blocked": (read) => {
+    expect(titles(read)).toEqual(["Maui's feeder is blocked"]);
+    expect(read.attention.items[0]).toMatchObject({ cat: "Maui", icon: "bowlEmpty" });
+    expect(read.attention.items[0].hint).toMatch(
       /^Octavius reports foreign objects in the food outlet\. Clear it before /,
     );
-    expect(r.cats.find((c) => c.name === "Maui")).toMatchObject({ blocked: true });
-    expect(r.cats.find((c) => c.name === "Zora")).toMatchObject({ blocked: false });
+    expect(read.cats.find((cat) => cat.name === "Maui")).toMatchObject({ blocked: true });
+    expect(read.cats.find((cat) => cat.name === "Zora")).toMatchObject({ blocked: false });
   },
-  "food-low": (r) => expect(titles(r)).toEqual(["Zora's feeder is low on food"]),
-  "feeder-offline": (r) => expect(titles(r)).toEqual(["Zora's feeder is offline"]),
-  "roomba-bin": (r) => {
-    expect(titles(r)).toEqual(["Roomba bin is full"]);
-    expect(r.cleaning.roomba).toMatchObject({ kind: "warning", short: "Docked · bin full" });
+  "food-low": (read) => expect(titles(read)).toEqual(["Zora's feeder is low on food"]),
+  "feeder-offline": (read) => expect(titles(read)).toEqual(["Zora's feeder is offline"]),
+  "roomba-bin": (read) => {
+    expect(titles(read)).toEqual(["Roomba bin is full"]);
+    expect(read.cleaning.roomba).toMatchObject({ kind: "warning", short: "Docked · bin full" });
   },
-  "roomba-stuck": (r) => {
-    expect(r.attention.items[0]).toMatchObject({
+  "roomba-stuck": (read) => {
+    expect(read.attention.items[0]).toMatchObject({
       level: "critical",
       title: "Roomba is stuck",
       hint: "Left wheel is stuck",
     });
-    expect(r.cleaning.roomba).toMatchObject({ kind: "critical", title: "Stuck" });
+    expect(read.cleaning.roomba).toMatchObject({ kind: "critical", title: "Stuck" });
   },
-  "roomba-cleaning": (r) => {
-    expect(r.cleaning.roomba).toMatchObject({ kind: "info", title: "Cleaning now", short: "bin OK" });
+  "roomba-cleaning": (read) => {
+    expect(read.cleaning.roomba).toMatchObject({ kind: "info", title: "Cleaning now", short: "bin OK" });
   },
-  "roomba-unreachable": (r) => {
-    expect(r.cleaning.roomba).toMatchObject({ kind: "warning", title: "Can't reach it" });
+  "roomba-unreachable": (read) => {
+    expect(read.cleaning.roomba).toMatchObject({ kind: "warning", title: "Can't reach it" });
   },
-  "roomba-unset": (r) => {
-    expect(r.cleaning.roomba).toMatchObject({ kind: "info", title: "Not set up" });
+  "roomba-unset": (read) => {
+    expect(read.cleaning.roomba).toMatchObject({ kind: "info", title: "Not set up" });
   },
-  disconnected: (r) => expect(r.attention.level).toBe("ok"), // the connection badge, not a read-out
-  stale: (r) => expect(r.updated?.stale).toBe(true),
-  "integration-error": (r) => expect(r.errors).toEqual(["Petlibro: Petlibro login failed; retrying in 30 min"]),
-  everything: (r) => {
-    const levels = r.attention.items.map((i) => i.level);
-    expect(levels).toEqual([...levels].sort((a, b) => (a === b ? 0 : a === "critical" ? -1 : 1)));
-    expect(titles(r)).toEqual(
+  disconnected: (read) => expect(read.attention.level).toBe("ok"), // the connection badge, not a read-out
+  stale: (read) => expect(read.updated?.stale).toBe(true),
+  "integration-error": (read) => expect(read.errors).toEqual(["Petlibro: Petlibro login failed; retrying in 30 min"]),
+  everything: (read) => {
+    const levels = read.attention.items.map((item) => item.level);
+    expect(levels).toEqual([...levels].sort((first, second) => (first === second ? 0 : first === "critical" ? -1 : 1)));
+    expect(titles(read)).toEqual(
       expect.arrayContaining([
         "Waste drawer is full (100%)",
         "Out of litter",
@@ -198,9 +198,9 @@ const expectations = {
 
 describe("demo scenarios", () => {
   test("every scenario has expectations", () => {
-    expect(SCENARIOS.map((s) => s.id).sort()).toEqual(Object.keys(expectations).sort());
+    expect(SCENARIOS.map((entry) => entry.id).sort()).toEqual(Object.keys(expectations).sort());
   });
-  test.each(SCENARIOS.map((s) => s.id))("%s", (id) => {
+  test.each(SCENARIOS.map((entry) => entry.id))("%s", (id) => {
     expectations[id](readScenario(id));
   });
 });
@@ -267,9 +267,9 @@ describe("clean cycle timing", () => {
     expect(readAttention({ status: { litter_boxes: [asleep], feeders: [] } }, NOW).items).toEqual([]);
     expect(readCleaning(asleep, null, NOW).box?.sub).toMatch(/ · sleep mode$/);
     const full = makeBox({ last_cat_detected_at: ago(60), last_clean_cycle_at: ago(300), waste_drawer_percent: 100 });
-    expect(readAttention({ status: { litter_boxes: [full], feeders: [] } }, NOW).items.map((i) => i.title)).toEqual([
-      "Waste drawer is full (100%)",
-    ]);
+    expect(
+      readAttention({ status: { litter_boxes: [full], feeders: [] } }, NOW).items.map((item) => item.title),
+    ).toEqual(["Waste drawer is full (100%)"]);
   });
   test("cleaned since the last visit, or nothing on record", () => {
     expect(cycleState(makeBox(), NOW).kind).toBe("clean");
@@ -318,7 +318,7 @@ describe("waste drawer", () => {
       { status: { litter_boxes: [makeBox({ status_code: "DF1" })], feeders: [] } },
       NOW,
     ).items;
-    expect(items.map((i) => i.title)).toEqual(["Waste drawer is almost full"]);
+    expect(items.map((item) => item.title)).toEqual(["Waste drawer is almost full"]);
   });
 });
 
@@ -343,9 +343,9 @@ describe("litter and hopper", () => {
 
 describe("feeders", () => {
   test("a problem code and a device message fold into one item", () => {
-    const f = makeFeeder({ problems: ["dispenser_blocked", "device_error:Foreign objects"] });
+    const feeder = makeFeeder({ problems: ["dispenser_blocked", "device_error:Foreign objects"] });
     const items = readAttention(
-      { status: { litter_boxes: [], feeders: [f] }, feederCats: { f1: ["Maui"] } },
+      { status: { litter_boxes: [], feeders: [feeder] }, feederCats: { f1: ["Maui"] } },
       NOW,
     ).items;
     expect(items).toHaveLength(1);
@@ -375,7 +375,7 @@ describe("cats", () => {
       feederCats: { a: ["Zora"], b: ["Maui"] },
       catStats: {},
     });
-    expect(cats.map((c) => c.name)).toEqual(["Zora", "Maui", "Biscuit"]);
+    expect(cats.map((cat) => cat.name)).toEqual(["Zora", "Maui", "Biscuit"]);
   });
   test("rings compare today with the usual day", () => {
     const [cat] = readCats({
@@ -394,7 +394,7 @@ describe("cats", () => {
       feederCats: { f1: ["Maui", "Zora"] },
       catStats: {},
     });
-    expect(cats.map((c) => c.eat.value)).toEqual(["—", "—"]);
+    expect(cats.map((cat) => cat.eat.value)).toEqual(["—", "—"]);
   });
 });
 
@@ -461,7 +461,7 @@ describe("history", () => {
       },
       7,
     );
-    const text = facts.map((f) => f.map((p) => p.text).join(""));
+    const text = facts.map((fact) => fact.map((part) => part.text).join(""));
     expect(text).toEqual([
       "5 cleans a day",
       "Drawer emptied every 4.3 days",
@@ -476,16 +476,16 @@ describe("history", () => {
     expect(readPatterns({ litter: [], insights: weak }, 7)).toEqual([]);
   });
   test("gaps: shares of all gaps, open-ended last bin", () => {
-    const [g] = readGaps(insights.cats);
-    expect(g).toMatchObject({ name: "Maui", headline: "9.5h", sub: "usually 30m–14h" });
-    expect(g.chart.values).toEqual([25, 75]);
-    expect(g.chart.labels).toEqual(["0", "4h+"]);
+    const [gap] = readGaps(insights.cats);
+    expect(gap).toMatchObject({ name: "Maui", headline: "9.5h", sub: "usually 30m–14h" });
+    expect(gap.chart.values).toEqual([25, 75]);
+    expect(gap.chart.labels).toEqual(["0", "4h+"]);
   });
   test("meals: ratio to chance and offsets around the meal", () => {
-    const [m] = readMeals(insights.cats);
-    expect(m).toMatchObject({ name: "Maui", ratio: "3", sub: "30% within 15 min of eating · chance 10%" });
-    expect(m.chart.labels).toEqual(["−1h", "meal"]);
-    expect(m.chart.titles).toEqual(["30–60 min before a meal", "0–30 min after a meal"]);
-    expect(m.chart.values).toEqual([0.5, 3]);
+    const [meal] = readMeals(insights.cats);
+    expect(meal).toMatchObject({ name: "Maui", ratio: "3", sub: "30% within 15 min of eating · chance 10%" });
+    expect(meal.chart.labels).toEqual(["−1h", "meal"]);
+    expect(meal.chart.titles).toEqual(["30–60 min before a meal", "0–30 min after a meal"]);
+    expect(meal.chart.values).toEqual([0.5, 3]);
   });
 });

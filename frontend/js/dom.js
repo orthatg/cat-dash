@@ -1,7 +1,7 @@
 // The DOM helper the charts use, and the pictogram shapes (drawn by <Pictogram> in src/ui.jsx).
 // Device and cat names are data: always set via textContent.
 
-export function h(tag, attrs = {}, ...children) {
+export function element(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
   const present = (value) => value != null && value !== false;
   Object.entries(attrs)

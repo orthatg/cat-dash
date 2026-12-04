@@ -23,7 +23,9 @@ async function reply(make, ms = 120) {
 let snapshotPromise = null;
 function snapshot() {
   snapshotPromise ||= fetch(new URL("./snapshot.json", import.meta.url))
-    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`snapshot.json: HTTP ${r.status}`))))
+    .then((response) =>
+      response.ok ? response.json() : Promise.reject(new Error(`snapshot.json: HTTP ${response.status}`)),
+    )
     .then(shiftToToday)
     .catch((err) => {
       console.info("Demo: no history snapshot, using generated data.", err.message);
@@ -32,48 +34,49 @@ function snapshot() {
   return snapshotPromise;
 }
 
-const localDay = (d = new Date()) => isoDay(d);
-const addDays = (day, n) => {
-  const [y, m, d] = day.split("-").map(Number);
-  return localDay(new Date(y, m - 1, d + n));
+const localDay = (date = new Date()) => isoDay(date);
+const addDays = (day, count) => {
+  const [year, month, dayOfMonth] = day.split("-").map(Number);
+  return localDay(new Date(year, month - 1, dayOfMonth + count));
 };
 
 /** Move every date and timestamp forward by the days since the capture, so it ends today. */
 function shiftToToday(snap) {
-  const [y, m, d] = snap.captured_day.split("-").map(Number);
+  const [year, month, dayOfMonth] = snap.captured_day.split("-").map(Number);
   const today = new Date();
   const shift = Math.round(
-    (new Date(today.getFullYear(), today.getMonth(), today.getDate()) - new Date(y, m - 1, d)) / DAY,
+    (new Date(today.getFullYear(), today.getMonth(), today.getDate()) - new Date(year, month - 1, dayOfMonth)) / DAY,
   );
   if (!shift) return snap;
   const DATE = /^\d{4}-\d{2}-\d{2}$/;
   const STAMP = /^\d{4}-\d{2}-\d{2}T/;
-  const walk = (v) => {
-    if (Array.isArray(v)) return v.map(walk);
-    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, walk(x)]));
-    if (typeof v === "string" && DATE.test(v)) return addDays(v, shift);
-    if (typeof v === "string" && STAMP.test(v)) return new Date(Date.parse(v) + shift * DAY).toISOString();
-    return v;
+  const walk = (value) => {
+    if (Array.isArray(value)) return value.map(walk);
+    if (value && typeof value === "object")
+      return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, walk(child)]));
+    if (typeof value === "string" && DATE.test(value)) return addDays(value, shift);
+    if (typeof value === "string" && STAMP.test(value)) return new Date(Date.parse(value) + shift * DAY).toISOString();
+    return value;
   };
   return walk(snap);
 }
 
 // The snapshot holds the longest range; shorter ones keep the last `days` days.
 const sinceDay = (days) => addDays(localDay(), -(days - 1));
-const lastDays = (rows, days) => rows.filter((r) => r.date >= sinceDay(days));
+const lastDays = (rows, days) => rows.filter((row) => row.date >= sinceDay(days));
 function drawerFor(drawer, days) {
   const since = Date.now() - days * DAY;
   return {
     ...drawer,
-    levels: drawer.levels.filter((p) => Date.parse(p.timestamp) >= since),
-    emptied: drawer.emptied.filter((e) => Date.parse(e.timestamp) >= since),
+    levels: drawer.levels.filter((level) => Date.parse(level.timestamp) >= since),
+    emptied: drawer.emptied.filter((emptying) => Date.parse(emptying.timestamp) >= since),
   };
 }
 function insightsFor(insights, days) {
   const keys = Object.keys(insights)
     .map(Number)
-    .sort((a, b) => a - b);
-  return insights[keys.find((k) => k >= days) ?? keys.at(-1)];
+    .sort((first, second) => first - second);
+  return insights[keys.find((key) => key >= days) ?? keys.at(-1)];
 }
 
 /** Which history the page is showing: "snapshot" or "generated" (read by the panel). */
@@ -100,32 +103,32 @@ async function fromHistory(fromSnapshot, generated) {
 /** Today's numbers belong to the panel (so the cat rings stay controllable): swap them in. */
 function withTodayLitter(rows) {
   const today = localDay();
-  const s = store.get();
+  const config = store.get();
   return [
-    ...rows.filter((r) => r.date !== today),
-    ...Object.entries(s.litterToday)
+    ...rows.filter((row) => row.date !== today),
+    ...Object.entries(config.litterToday)
       .filter(([, visits]) => visits > 0)
       .map(([cat, visits]) => ({
         date: today,
         cat,
         visits,
-        weight_lbs: rows.findLast((r) => r.cat === cat)?.weight_lbs ?? null,
+        weight_lbs: rows.findLast((row) => row.cat === cat)?.weight_lbs ?? null,
       })),
   ];
 }
 
 function withTodayEating(rows, feeder) {
   const today = localDay();
-  const f = store.get().feeders[feeder];
-  const cat = rows.findLast((r) => r.pet_name)?.pet_name;
-  if (!f || !cat) return rows;
+  const feederSettings = store.get().feeders[feeder];
+  const cat = rows.findLast((row) => row.pet_name)?.pet_name;
+  if (!feederSettings || !cat) return rows;
   return [
-    ...rows.filter((r) => r.date !== today),
+    ...rows.filter((row) => row.date !== today),
     {
       date: today,
       pet_name: cat,
-      visits: Math.max(1, Math.round(f.eatMin / 1.4)),
-      eating_seconds: Math.round(f.eatMin * 60),
+      visits: Math.max(1, Math.round(feederSettings.eatMin / 1.4)),
+      eating_seconds: Math.round(feederSettings.eatMin * 60),
     },
   ];
 }
@@ -137,32 +140,32 @@ export const api = {
   status: () => reply(() => statusJson()),
   litterDaily: (id, days) =>
     fromHistory(
-      (s) => lastDays(s.litter_daily, days),
+      (snap) => lastDays(snap.litter_daily, days),
       () => history.litterDaily(days),
     ),
   litterDrawer: (id, days) =>
     fromHistory(
-      (s) => drawerFor(s.litter_drawer, days),
+      (snap) => drawerFor(snap.litter_drawer, days),
       () => history.litterDrawer(days, store.get()),
     ),
   litterCatsDaily: (id, days) =>
     fromHistory(
-      (s) => withTodayLitter(lastDays(s.litter_cats_daily, days)),
+      (snap) => withTodayLitter(lastDays(snap.litter_cats_daily, days)),
       () => history.litterCatsDaily(days),
     ),
   feederDaily: (id, days) =>
     fromHistory(
-      (s) => lastDays(snapFeeder(s, id).daily, days),
+      (snap) => lastDays(snapFeeder(snap, id).daily, days),
       () => history.feederDaily(feederName(id), days),
     ),
   feederVisitsDaily: (id, days) =>
     fromHistory(
-      (s) => withTodayEating(lastDays(snapFeeder(s, id).visits_daily, days), feederName(id)),
+      (snap) => withTodayEating(lastDays(snapFeeder(snap, id).visits_daily, days), feederName(id)),
       () => history.feederVisitsDaily(feederName(id), days),
     ),
   insights: (days) =>
     fromHistory(
-      (s) => insightsFor(s.insights, days),
+      (snap) => insightsFor(snap.insights, days),
       () => history.insights(days),
     ),
   roombaStatus: () => reply(() => roombaJson(), 400),
@@ -172,14 +175,14 @@ export const api = {
 export function subscribe(onStatus, onState) {
   let sent = false;
   const emit = () => {
-    const s = store.get();
+    const config = store.get();
     // A dropped stream keeps showing the last status. The very first one is always sent, so a
     // "Server down" scenario opened fresh still has cards to show under the Disconnected badge.
-    if (s.connection === "live" || !sent) {
+    if (config.connection === "live" || !sent) {
       onStatus(statusJson());
       sent = true;
     }
-    onState(s.connection);
+    onState(config.connection);
   };
   onState("connecting");
   setTimeout(emit, 150);

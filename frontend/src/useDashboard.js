@@ -85,9 +85,9 @@ export function useDashboard() {
 
   // ---- history ----
   const [days, setDaysState] = useState(loadDays);
-  const setDays = useCallback((/** @type {number} */ d) => {
-    saveDays(d);
-    setDaysState(d);
+  const setDays = useCallback((/** @type {number} */ nextDays) => {
+    saveDays(nextDays);
+    setDaysState(nextDays);
   }, []);
   const key = status ? historyKey(status) : null;
   const history = useQuery({
@@ -116,8 +116,8 @@ export function useDashboard() {
     staleTime: ROOMBA_REFRESH_MS,
     // Not set up: stop asking until a refresh. Otherwise every minute while the tab is visible,
     // and on coming back to the tab if the last answer is older than that.
-    refetchInterval: (q) => (httpStatus(q.state.error) === 503 ? false : ROOMBA_REFRESH_MS),
-    refetchOnWindowFocus: (q) => httpStatus(q.state.error) !== 503,
+    refetchInterval: (query) => (httpStatus(query.state.error) === 503 ? false : ROOMBA_REFRESH_MS),
+    refetchOnWindowFocus: (query) => httpStatus(query.state.error) !== 503,
   });
   const roombaError = roombaQuery.error;
   useEffect(() => {

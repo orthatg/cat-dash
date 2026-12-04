@@ -46,16 +46,20 @@ const BLOCKING = new Set(["dispenser_blocked", "rotor_stuck", "lid_blocked", "st
 const ms = (iso) => (iso ? Date.parse(iso) : null);
 
 /** "Today 7 PM" → "today 7 PM" inside a sentence. @param {string} text */
-const lowerDay = (text) => text.replace(/^(Today|Tomorrow|Yesterday) /, (w) => w.toLowerCase());
+const lowerDay = (text) => text.replace(/^(Today|Tomorrow|Yesterday) /, (word) => word.toLowerCase());
 
 /** "57 min ago" stays on one line, so a narrow card wraps before it, not inside it. @param {string} text */
 const keep = (text) => text.replace(/ /g, " ");
 
-/** @param {number} a @param {number} b */
-function sameDay(a, b) {
-  const x = new Date(a);
-  const y = new Date(b);
-  return x.getFullYear() === y.getFullYear() && x.getMonth() === y.getMonth() && x.getDate() === y.getDate();
+/** @param {number} first @param {number} second */
+function sameDay(first, second) {
+  const firstDate = new Date(first);
+  const secondDate = new Date(second);
+  return (
+    firstDate.getFullYear() === secondDate.getFullYear() &&
+    firstDate.getMonth() === secondDate.getMonth() &&
+    firstDate.getDate() === secondDate.getDate()
+  );
 }
 
 // ---------- shared wording ----------
@@ -125,19 +129,19 @@ export function drawerLevel(/** @type {LitterBox} */ box, now = Date.now()) {
  * @returns {"good" | "refill" | "empty"}
  */
 export function litterLevel(/** @type {LitterBox} */ box) {
-  const s = box.litter_level_state;
-  if (s === "EMPTY") return "empty";
-  if (s === "REFILL" || s === "LOW") return "refill";
+  const state = box.litter_level_state;
+  if (state === "EMPTY") return "empty";
+  if (state === "REFILL" || state === "LOW") return "refill";
   return "good";
 }
 
 /** @param {Feeder} feeder */
 export const isBlocked = (feeder) =>
-  (feeder.problems || []).some((p) => BLOCKING.has(p) || String(p).startsWith("device_error"));
+  (feeder.problems || []).some((problem) => BLOCKING.has(problem) || String(problem).startsWith("device_error"));
 
-/** Plain-language Roomba state. @param {RoombaStatus | null | undefined} s */
-export function roombaState(s) {
-  switch (s?.state) {
+/** Plain-language Roomba state. @param {RoombaStatus | null | undefined} roomba */
+export function roombaState(roomba) {
+  switch (roomba?.state) {
     case "stuck":
       return { word: "Stuck", tone: "critical" };
     case "error":
@@ -272,10 +276,10 @@ export function feederProblems(feeder, cats = [], now = Date.now()) {
   }
   const codes = (feeder.problems || []).map(String);
   const message = codes
-    .find((p) => p.startsWith("device_error:"))
+    .find((code) => code.startsWith("device_error:"))
     ?.slice("device_error:".length)
     .trim();
-  const blocked = codes.some((p) => BLOCKING.has(p));
+  const blocked = codes.some((code) => BLOCKING.has(code));
   if (blocked || message) {
     const detail = message ? `${feeder.name} reports ${message.toLowerCase()}.` : `${feeder.name} can't dispense food.`;
     const meal = feeder.next_feed_at ? ` Clear it before ${mealWhen(feeder.next_feed_at, now)} meal.` : "";
@@ -285,29 +289,30 @@ export function feederProblems(feeder, cats = [], now = Date.now()) {
   return out;
 }
 
-/** @param {RoombaStatus | null | undefined} s @returns {AttentionItem[]} */
-export function roombaProblems(s) {
-  if (!s) return [];
+/** @param {RoombaStatus | null | undefined} roomba @returns {AttentionItem[]} */
+export function roombaProblems(roomba) {
+  if (!roomba) return [];
   /** @type {AttentionItem[]} */
   const out = [];
-  const who = s.name || "it";
+  const who = roomba.name || "it";
   /** @type {(level: AttentionItem["level"], icon: string, title: string, hint: string) => void} */
   const add = (level, icon, title, hint) => {
     out.push({ level, icon, title, hint, source: "roomba" });
   };
-  const err = s.error_text && s.error_text !== "Error" ? s.error_text : null;
-  if (s.state === "stuck")
+  const err = roomba.error_text && roomba.error_text !== "Error" ? roomba.error_text : null;
+  if (roomba.state === "stuck")
     add("critical", "robot", "Roomba is stuck", err || `Check under ${who} and around the wheels.`);
-  else if (s.state === "error")
-    add("critical", "robot", "Roomba needs attention", err || `${s.name || "It"} reported a problem.`);
-  if (s.bin_full)
+  else if (roomba.state === "error")
+    add("critical", "robot", "Roomba needs attention", err || `${roomba.name || "It"} reported a problem.`);
+  if (roomba.bin_full)
     add(
       "warning",
       "bin",
       "Roomba bin is full",
-      `Empty ${s.name ? `${s.name}'s` : "its"} bin so the next run can finish.`,
+      `Empty ${roomba.name ? `${roomba.name}'s` : "its"} bin so the next run can finish.`,
     );
-  else if (s.bin_present === false) add("warning", "bin", "Roomba bin is missing", "Put it back before the next run.");
+  else if (roomba.bin_present === false)
+    add("warning", "bin", "Roomba bin is missing", "Put it back before the next run.");
   return out;
 }
 
@@ -325,12 +330,12 @@ export function roombaProblems(s) {
  */
 export function readAttention({ status, roomba = null, feederCats = {} }, now = Date.now()) {
   const items = [
-    ...(status?.litter_boxes || []).flatMap((b) => litterProblems(b, now)),
-    ...(status?.feeders || []).flatMap((f) => feederProblems(f, feederCats[f.device_id] || [], now)),
+    ...(status?.litter_boxes || []).flatMap((box) => litterProblems(box, now)),
+    ...(status?.feeders || []).flatMap((feeder) => feederProblems(feeder, feederCats[feeder.device_id] || [], now)),
     ...roombaProblems(roomba),
   ];
   const rank = { critical: 0, warning: 1 };
-  items.sort((a, b) => rank[a.level] - rank[b.level]);
+  items.sort((first, second) => rank[first.level] - rank[second.level]);
   const box = status?.litter_boxes?.[0];
   const calm = box?.drawer_needs_emptying_at
     ? `Next: empty the drawer by ${lowerDay(dayClock(box.drawer_needs_emptying_at, now))}.`
@@ -356,7 +361,7 @@ export function readErrors(status) {
 /** When the devices last reported: the newest update in the status, or null. */
 export function readUpdated(/** @type {Status | null} */ status, now = Date.now()) {
   const stamps = [...(status?.litter_boxes || []), ...(status?.feeders || [])]
-    .map((d) => Date.parse(d.updated_at))
+    .map((device) => Date.parse(device.updated_at))
     .filter(Number.isFinite);
   if (!stamps.length) return null;
   const newest = Math.max(...stamps);
@@ -539,18 +544,18 @@ function readBoxRow(/** @type {LitterBox} */ box, now = Date.now()) {
 
 /** @returns {CleaningRow} */
 function readRoombaRow(/** @type {RoombaWatch | null} */ rb, now = Date.now()) {
-  const s = rb?.data;
-  const label = s?.name ? `Roomba · ${s.name}` : "Roomba";
+  const roomba = rb?.data;
+  const label = roomba?.name ? `Roomba · ${roomba.name}` : "Roomba";
   if (rb?.phase === "unconfigured")
     return { kind: "info", label, title: "Not set up", sub: "Add its address and password to the backend settings" };
-  if (!s) {
+  if (!roomba) {
     return rb?.phase === "error"
       ? { kind: "warning", label, title: "Can't reach it", sub: "It may be asleep or off Wi-Fi" }
       : { kind: "info", label, title: "Checking…", sub: null };
   }
-  const st = roombaState(s);
-  const last = toDate(s.last_mission_started_at) || toDate(s.last_command_at);
-  const cleaning = s.state === "cleaning";
+  const st = roombaState(roomba);
+  const last = toDate(roomba.last_mission_started_at) || toDate(roomba.last_command_at);
+  const cleaning = roomba.state === "cleaning";
   const critical = st.tone === "critical";
   const title = cleaning
     ? "Cleaning now"
@@ -559,19 +564,25 @@ function readRoombaRow(/** @type {RoombaWatch | null} */ rb, now = Date.now()) {
       : last
         ? `Ran ${keep(agoText(Math.round((now - last.getTime()) / MIN)))}`
         : "No runs yet";
-  const bin = s.bin_full ? "bin full" : s.bin_present === false ? "bin missing" : "bin OK";
+  const bin = roomba.bin_full ? "bin full" : roomba.bin_present === false ? "bin missing" : "bin OK";
   const unreachable = rb?.failure ? "can't reach it now" : null;
   const bits = [];
   if (last && !cleaning) bits.push(sameDay(last.getTime(), now) ? clock(last) : dayClock(last, now));
   if (!cleaning && !critical) bits.push(st.word.toLowerCase());
-  if (s.battery_percent != null) bits.push(`${number(s.battery_percent)}%`);
+  if (roomba.battery_percent != null) bits.push(`${number(roomba.battery_percent)}%`);
   bits.push(bin);
-  const next = toDate(s.next_scheduled_at);
+  const next = toDate(roomba.next_scheduled_at);
   if (next && next.getTime() > now) bits.push(`next in ${shortIn(next, now)}`);
   if (unreachable) bits.push(unreachable);
   // Narrow cards show only what it's doing and the bin.
   const short = [!cleaning && !critical ? st.word : null, bin, unreachable].filter(Boolean).join(" · ");
-  const kind = critical ? "critical" : s.bin_full || s.bin_present === false ? "warning" : cleaning ? "info" : "ok";
+  const kind = critical
+    ? "critical"
+    : roomba.bin_full || roomba.bin_present === false
+      ? "warning"
+      : cleaning
+        ? "info"
+        : "ok";
   return { kind, label, title, sub: bits.join(" · "), short };
 }
 
@@ -612,8 +623,8 @@ export function readCleaning(
  * @property {string | null} nextMeal
  */
 
-/** @param {number | null | undefined} v @param {number | null | undefined} usual */
-const ratio = (v, usual) => (v == null ? 0 : usual ? v / usual : v > 0 ? 1 : 0);
+/** @param {number | null | undefined} value @param {number | null | undefined} usual */
+const ratio = (value, usual) => (value == null ? 0 : usual ? value / usual : value > 0 ? 1 : 0);
 
 /** @returns {CatReadout} */
 function readCat(
@@ -695,31 +706,31 @@ export function readPatterns({ litter, insights }, days) {
   });
   /** @type {any[]} */
   const cats = insights?.cats || [];
-  const gaps = cats.filter((c) => c.litter_gaps);
+  const gaps = cats.filter((cat) => cat.litter_gaps);
   if (gaps.length) {
     facts.push(
-      gaps.flatMap((c, i) => [
-        ...(i ? [{ text: ", " }] : []),
-        { text: `${c.name} visits every ` },
-        strong(hours(c.litter_gaps.median_hours)),
+      gaps.flatMap((cat, index) => [
+        ...(index ? [{ text: ", " }] : []),
+        { text: `${cat.name} visits every ` },
+        strong(hours(cat.litter_gaps.median_hours)),
       ]),
     );
   }
   const ratios = cats
-    .map((c) => {
-      const w = c.meal_timing?.after_meal.find((/** @type {any} */ a) => a.within_minutes === 15);
-      return w && w.chance ? w.share / w.chance : null;
+    .map((cat) => {
+      const within15 = cat.meal_timing?.after_meal.find((/** @type {any} */ entry) => entry.within_minutes === 15);
+      return within15 && within15.chance ? within15.share / within15.chance : null;
     })
-    .filter((r) => r != null);
-  if (ratios.length && ratios.every((r) => r >= 1.5)) {
-    const avg = ratios.reduce((a, b) => a + b, 0) / ratios.length;
+    .filter((value) => value != null);
+  if (ratios.length && ratios.every((value) => value >= 1.5)) {
+    const avg = ratios.reduce((sum, value) => sum + value, 0) / ratios.length;
     facts.push([
       { text: ratios.length > 1 ? "Both " : "" },
       strong(`~${number(avg)}×`),
       { text: " likelier to use the box after eating" },
     ]);
   }
-  return facts.map((f) => f.filter((part) => part.text));
+  return facts.map((fact) => fact.filter((part) => part.text));
 }
 
 /**
@@ -740,23 +751,23 @@ export function readPatterns({ litter, insights }, days) {
 export function readGaps(cats) {
   const label = (/** @type {any} */ bin) => (bin.to_hours == null ? `${bin.from_hours}h+` : `${bin.from_hours}`);
   return cats
-    .filter((c) => c.litter_gaps)
-    .map((c) => {
-      const g = c.litter_gaps;
+    .filter((cat) => cat.litter_gaps)
+    .map((cat) => {
+      const gaps = cat.litter_gaps;
       /** @type {any[]} */
-      const bins = g.histogram;
-      const total = bins.reduce((a, b) => a + b.count, 0) || 1;
+      const bins = gaps.histogram;
+      const total = bins.reduce((sum, bin) => sum + bin.count, 0) || 1;
       return {
-        name: c.name,
-        headline: hours(g.median_hours),
-        sub: `usually ${hours(g.p25_hours)}–${hours(g.p75_hours)}`,
+        name: cat.name,
+        headline: hours(gaps.median_hours),
+        sub: `usually ${hours(gaps.p25_hours)}–${hours(gaps.p75_hours)}`,
         chart: {
           categories: bins.map(label),
           labels: bins.map(label),
-          titles: bins.map((b) =>
-            b.to_hours == null ? `${b.from_hours} h or more` : `${b.from_hours}–${b.to_hours} h apart`,
+          titles: bins.map((bin) =>
+            bin.to_hours == null ? `${bin.from_hours} h or more` : `${bin.from_hours}–${bin.to_hours} h apart`,
           ),
-          values: bins.map((b) => (b.count / total) * 100),
+          values: bins.map((bin) => (bin.count / total) * 100),
         },
       };
     });
@@ -770,30 +781,30 @@ export function readGaps(cats) {
  */
 export function readMeals(cats) {
   return cats
-    .filter((c) => c.meal_timing)
-    .map((c) => {
-      const m = c.meal_timing;
-      const w15 = m.after_meal.find((/** @type {any} */ a) => a.within_minutes === 15);
-      const r = w15 && w15.chance ? w15.share / w15.chance : null;
+    .filter((cat) => cat.meal_timing)
+    .map((cat) => {
+      const timing = cat.meal_timing;
+      const w15 = timing.after_meal.find((/** @type {any} */ entry) => entry.within_minutes === 15);
+      const likelihood = w15 && w15.chance ? w15.share / w15.chance : null;
       /** @type {any[]} */
-      const bins = m.offsets.bins;
-      const expected = m.offsets.expected_per_bin || 1;
-      const label = (/** @type {any} */ b) =>
-        b.from_minutes === 0 ? "meal" : `${b.from_minutes > 0 ? "+" : "−"}${Math.abs(b.from_minutes) / 60}h`;
+      const bins = timing.offsets.bins;
+      const expected = timing.offsets.expected_per_bin || 1;
+      const label = (/** @type {any} */ bin) =>
+        bin.from_minutes === 0 ? "meal" : `${bin.from_minutes > 0 ? "+" : "−"}${Math.abs(bin.from_minutes) / 60}h`;
       return {
-        name: c.name,
-        ratio: r ? number(r, 1) : "—",
+        name: cat.name,
+        ratio: likelihood ? number(likelihood, 1) : "—",
         sub: w15 ? `${number(w15.share * 100)}% within 15 min of eating · chance ${number(w15.chance * 100)}%` : "",
         chart: {
-          categories: bins.map((b) => String(b.from_minutes)),
+          categories: bins.map((bin) => String(bin.from_minutes)),
           labels: bins.map(label),
-          labelFilter: (/** @type {number} */ i) => bins[i].from_minutes % 60 === 0,
-          titles: bins.map((b) => {
-            const a = b.from_minutes;
-            const z = a + m.offsets.bin_minutes;
-            return a >= 0 ? `${a}–${z} min after a meal` : `${-z}–${-a} min before a meal`;
+          labelFilter: (/** @type {number} */ index) => bins[index].from_minutes % 60 === 0,
+          titles: bins.map((bin) => {
+            const start = bin.from_minutes;
+            const end = start + timing.offsets.bin_minutes;
+            return start >= 0 ? `${start}–${end} min after a meal` : `${-end}–${-start} min before a meal`;
           }),
-          values: bins.map((b) => b.count / expected),
+          values: bins.map((bin) => bin.count / expected),
         },
       };
     });

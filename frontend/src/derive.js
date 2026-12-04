@@ -110,7 +110,7 @@ export function catStatsOf(history, now = Date.now()) {
 /** Changes when something that changes history happens: a cycle, an empty, a feed. @param {import("../js/types.js").Status} status */
 export function historyKey(status) {
   return JSON.stringify([
-    status.litter_boxes.map((b) => [b.last_clean_cycle_at, b.last_emptied_at, b.last_cat_detected_at]),
-    status.feeders.map((f) => [f.last_feed_at, f.today_eat_count]),
+    status.litter_boxes.map((box) => [box.last_clean_cycle_at, box.last_emptied_at, box.last_cat_detected_at]),
+    status.feeders.map((feeder) => [feeder.last_feed_at, feeder.today_eat_count]),
   ]);
 }

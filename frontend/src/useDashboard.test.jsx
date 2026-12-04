@@ -52,8 +52,8 @@ function memorySource() {
   let emit = () => {};
   const source = {
     subscribe: vi.fn((onStatus, onState) => {
-      emit = (s) => {
-        onStatus(s);
+      emit = (nextStatus) => {
+        onStatus(nextStatus);
         onState("live");
       };
       onState("connecting");
@@ -63,7 +63,7 @@ function memorySource() {
     }),
     history: vi.fn(async (_status, days) => historyFor(days)),
     roomba: vi.fn(async () => ({ name: "Geoffrey", state: "docked", fetched_at: new Date().toISOString() })),
-    push: (s) => act(() => emit(s)),
+    push: (nextStatus) => act(() => emit(nextStatus)),
   };
   return source;
 }
