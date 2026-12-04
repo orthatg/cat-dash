@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { beforeAll, expect, test, vi } from "vitest";
-import { DataSourceProvider } from "./data/source.js";
+import { DataSourceProvider } from "./dataSource.js";
 import { Dashboard } from "./Dashboard.jsx";
 
 const renders = vi.hoisted(() => /** @type {Record<string, number>} */ ({}));
@@ -13,14 +13,14 @@ vi.mock("./Cards.jsx", async (importOriginal) => {
   const mod = /** @type {Record<string, any>} */ (await importOriginal());
   /** @type {Record<string, any>} */
   const out = {};
-  for (const [name, C] of Object.entries(mod)) {
-    const isMemo = C?.$$typeof === Symbol.for("react.memo");
-    const inner = isMemo ? C.type : C;
+  for (const [name, Component] of Object.entries(mod)) {
+    const isMemo = Component?.$$typeof === Symbol.for("react.memo");
+    const inner = isMemo ? Component.type : Component;
     const counted = (props) => {
       renders[name] = (renders[name] ?? 0) + 1;
       return inner(props);
     };
-    out[name] = isMemo ? memo(counted, C.compare) : counted;
+    out[name] = isMemo ? memo(counted, Component.compare) : counted;
   }
   return out;
 });
@@ -78,8 +78,8 @@ test("a status push renders only the cards whose read-out changed", async () => 
   let emit = (_s) => {};
   const source = {
     subscribe: (onStatus, onState) => {
-      emit = (s) => {
-        onStatus(s);
+      emit = (nextStatus) => {
+        onStatus(nextStatus);
         onState("live");
       };
       return () => {};
@@ -101,12 +101,12 @@ test("a status push renders only the cards whose read-out changed", async () => 
   await act(async () => {});
 
   const take = () => {
-    const r = { ...renders };
-    for (const k of Object.keys(renders)) delete renders[k];
-    return r;
+    const counts = { ...renders };
+    for (const key of Object.keys(renders)) delete renders[key];
+    return counts;
   };
   take();
-  for (let i = 0; i < 5; i++) act(() => emit(status()));
+  for (let round = 0; round < 5; round++) act(() => emit(status()));
   const same = take();
   act(() => emit(status({ waste_drawer_percent: 41 })));
   const drawer = take();

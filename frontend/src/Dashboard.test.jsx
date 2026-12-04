@@ -7,7 +7,7 @@ import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { demoSource } from "../demo/source.js";
 import { store } from "../demo/model.js";
 import { Dashboard } from "./Dashboard.jsx";
-import { DataSourceProvider } from "./data/source.js";
+import { DataSourceProvider } from "./dataSource.js";
 
 beforeAll(() => {
   // jsdom has no layout: charts and cards only need these to exist.

@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { DataSourceProvider } from "./data/source.js";
+import { DataSourceProvider } from "./dataSource.js";
 import { useDashboard } from "./useDashboard.js";
 
 const box = (over = {}) => ({
@@ -52,8 +52,8 @@ function memorySource() {
   let emit = () => {};
   const source = {
     subscribe: vi.fn((onStatus, onState) => {
-      emit = (s) => {
-        onStatus(s);
+      emit = (nextStatus) => {
+        onStatus(nextStatus);
         onState("live");
       };
       onState("connecting");
@@ -63,7 +63,7 @@ function memorySource() {
     }),
     history: vi.fn(async (_status, days) => historyFor(days)),
     roomba: vi.fn(async () => ({ name: "Geoffrey", state: "docked", fetched_at: new Date().toISOString() })),
-    push: (s) => act(() => emit(s)),
+    push: (nextStatus) => act(() => emit(nextStatus)),
   };
   return source;
 }

@@ -3,14 +3,14 @@
 // with a 2px surface ring, hairline solid grid, one y-axis, hover + keyboard tooltips,
 // and a table view for every chart.
 
-import { h } from "./dom.js";
+import { element } from "./dom.js";
 
 const NS = "http://www.w3.org/2000/svg";
 const DEFAULT_PLOT_H = 180;
 const AXIS_H = 22;
 const TOP = 10;
 
-function s(tag, attrs = {}, ...children) {
+function svgElement(tag, attrs = {}, ...children) {
   const el = document.createElementNS(NS, tag);
   Object.entries(attrs)
     .filter(([, value]) => value != null)
@@ -24,16 +24,16 @@ function s(tag, attrs = {}, ...children) {
 }
 
 function text(x, y, value, attrs = {}) {
-  const t = s("text", { x, y, ...attrs });
-  t.textContent = value;
-  return t;
+  const label = svgElement("text", { x, y, ...attrs });
+  label.textContent = value;
+  return label;
 }
 
 // ---------- tooltip (shared, built with textContent) ----------
 
 /** A legend/tooltip swatch in a series color (a token like var(--series-1), set as style). */
 function colorKey(cls, color) {
-  const key = h("span", { class: cls });
+  const key = element("span", { class: cls });
   key.style.background = color;
   return key;
 }
@@ -43,17 +43,17 @@ const tooltip = () => document.getElementById("tooltip");
 function showTooltip(clientX, clientY, title, rows, notes = []) {
   const tip = tooltip();
   tip.replaceChildren(
-    h("div", { class: "tt-title", text: title }),
+    element("div", { class: "tt-title", text: title }),
     ...rows.map((row) =>
-      h(
+      element(
         "div",
         { class: "tt-row" },
         colorKey("tt-key", row.color),
-        h("span", { class: "tt-value", text: row.value }),
-        h("span", { class: "tt-name", text: row.name }),
+        element("span", { class: "tt-value", text: row.value }),
+        element("span", { class: "tt-name", text: row.name }),
       ),
     ),
-    ...notes.map((note) => h("div", { class: "tt-name", text: note })),
+    ...notes.map((note) => element("div", { class: "tt-name", text: note })),
   );
   tip.hidden = false;
   const { width, height } = tip.getBoundingClientRect();
@@ -90,7 +90,13 @@ function yAxis(svg, scale, left, width, y, format) {
     ...scale.ticks.flatMap((tick) => {
       const py = y(tick);
       return [
-        s("line", { class: tick === scale.min ? "baseline" : "grid", x1: left, x2: left + width, y1: py, y2: py }),
+        svgElement("line", {
+          class: tick === scale.min ? "baseline" : "grid",
+          x1: left,
+          x2: left + width,
+          y1: py,
+          y2: py,
+        }),
         text(left - 6, py + 4, format(tick), { "text-anchor": "end" }),
       ];
     }),
@@ -98,13 +104,13 @@ function yAxis(svg, scale, left, width, y, format) {
 }
 
 function leftMargin(scale, format) {
-  const longest = Math.max(...scale.ticks.map((v) => format(v).length));
+  const longest = Math.max(...scale.ticks.map((tick) => format(tick).length));
   return Math.max(28, longest * 6.5 + 12);
 }
 
 function roundedTop(x, y, w, hgt) {
-  const r = Math.min(4, w / 2, hgt);
-  return `M${x},${y + hgt}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + hgt}Z`;
+  const radius = Math.min(4, w / 2, hgt);
+  return `M${x},${y + hgt}V${y + radius}Q${x},${y} ${x + radius},${y}H${x + w - radius}Q${x + w},${y} ${x + w},${y + radius}V${y + hgt}Z`;
 }
 
 // ---------- column chart (daily values, 1-4 series) ----------
@@ -115,87 +121,98 @@ function roundedTop(x, y, w, hgt) {
  */
 export function columnChart(el, opts) {
   const { categories, series } = opts;
-  const format = opts.format || ((v) => String(v));
+  const format = opts.format || ((value) => String(value));
   el.replaceChildren();
   if (!categories.length) {
-    el.append(h("div", { class: "chart-empty", text: "No data in this range yet." }));
+    el.append(element("div", { class: "chart-empty", text: "No data in this range yet." }));
     return;
   }
   const width = Math.max(240, el.clientWidth || 400);
   const PLOT_H = opts.height || DEFAULT_PLOT_H;
-  const maxV = Math.max(0, opts.reference?.value ?? 0, ...series.flatMap((ser) => ser.values.map((v) => v ?? 0)));
+  const maxV = Math.max(
+    0,
+    opts.reference?.value ?? 0,
+    ...series.flatMap((ser) => ser.values.map((value) => value ?? 0)),
+  );
   const scale = niceScale(0, maxV || 1);
   const left = leftMargin(scale, format);
   const plotW = width - left - 8;
-  const y = (v) => TOP + PLOT_H - ((v - scale.min) / (scale.max - scale.min)) * PLOT_H;
-  const svg = s("svg", {
+  const y = (value) => TOP + PLOT_H - ((value - scale.min) / (scale.max - scale.min)) * PLOT_H;
+  const svg = svgElement("svg", {
     viewBox: `0 0 ${width} ${TOP + PLOT_H + AXIS_H}`,
     role: "img",
     "aria-label": opts.ariaLabel || "Column chart",
   });
   yAxis(svg, scale, left, plotW, y, format);
 
-  const n = categories.length;
-  const band = plotW / n;
+  const count = categories.length;
+  const band = plotW / count;
   const ns = series.length;
   const barW = Math.max(2, Math.min(24, (band * 0.72 - (ns - 1) * 2) / ns));
   const groupW = ns * barW + (ns - 1) * 2;
-  const labelEvery = Math.ceil(n / Math.max(2, Math.floor(plotW / 58)));
+  const labelEvery = Math.ceil(count / Math.max(2, Math.floor(plotW / 58)));
 
   // opts.line: draw each series as a line through the category centers instead of bars.
   const dots = opts.line
     ? series.map((ser) => {
-        const pts = categories.map((_, i) => [left + i * band + band / 2, y(ser.values[i] ?? 0)]);
-        const d = pts.map(([px, py], i) => `${i ? "L" : "M"}${px.toFixed(1)},${py.toFixed(1)}`).join("");
-        svg.append(s("path", { class: "series-line", d, stroke: ser.color }));
+        const pts = categories.map((_, index) => [left + index * band + band / 2, y(ser.values[index] ?? 0)]);
+        const path = pts.map(([px, py], index) => `${index ? "L" : "M"}${px.toFixed(1)},${py.toFixed(1)}`).join("");
+        svg.append(svgElement("path", { class: "series-line", d: path, stroke: ser.color }));
         return pts.map(([px, py]) => {
-          const dot = s("circle", { class: "series-dot", cx: px, cy: py, r: 3, fill: ser.color });
+          const dot = svgElement("circle", { class: "series-dot", cx: px, cy: py, r: 3, fill: ser.color });
           svg.append(dot);
           return dot;
         });
       })
     : null;
 
-  categories.forEach((cat, i) => {
-    const gx = left + i * band + (band - groupW) / 2;
+  categories.forEach((cat, index) => {
+    const gx = left + index * band + (band - groupW) / 2;
     const bars = opts.line
-      ? dots.map((d) => d[i])
-      : series.map((ser, j) => {
-          const v = ser.values[i] ?? 0;
-          const top = y(v);
+      ? dots.map((seriesDots) => seriesDots[index])
+      : series.map((ser, seriesIndex) => {
+          const value = ser.values[index] ?? 0;
+          const top = y(value);
           const hgt = y(scale.min) - top;
           if (hgt <= 0) return null;
-          const bar = s("path", { class: "bar", d: roundedTop(gx + j * (barW + 2), top, barW, hgt), fill: ser.color });
+          const bar = svgElement("path", {
+            class: "bar",
+            d: roundedTop(gx + seriesIndex * (barW + 2), top, barW, hgt),
+            fill: ser.color,
+          });
           svg.append(bar);
           return bar;
         });
     // Label every k-th day counting back from the last, so the newest day is labeled.
-    if (opts.labelFilter ? opts.labelFilter(i) : (n - 1 - i) % labelEvery === 0) {
-      svg.append(text(left + i * band + band / 2, TOP + PLOT_H + 15, opts.labels[i], { "text-anchor": "middle" }));
+    if (opts.labelFilter ? opts.labelFilter(index) : (count - 1 - index) % labelEvery === 0) {
+      svg.append(
+        text(left + index * band + band / 2, TOP + PLOT_H + 15, opts.labels[index], { "text-anchor": "middle" }),
+      );
     }
-    const hit = s("rect", {
+    const hit = svgElement("rect", {
       class: "hit",
-      x: left + i * band,
+      x: left + index * band,
       y: TOP,
       width: band,
       height: PLOT_H,
       tabindex: "0",
-      "aria-label": `${opts.titles[i]}: ${series.map((ser) => `${ser.name} ${format(ser.values[i] ?? 0)}`).join(", ")}`,
+      "aria-label": `${opts.titles[index]}: ${series.map((ser) => `${ser.name} ${format(ser.values[index] ?? 0)}`).join(", ")}`,
     });
-    const rows = () => series.map((ser) => ({ name: ser.name, color: ser.color, value: format(ser.values[i] ?? 0) }));
+    const rows = () =>
+      series.map((ser) => ({ name: ser.name, color: ser.color, value: format(ser.values[index] ?? 0) }));
     const enter = (cx, cy) => {
-      bars.forEach((b) => b && (opts.line ? b.setAttribute("r", "5") : b.setAttribute("opacity", "0.75")));
-      showTooltip(cx, cy, opts.titles[i], rows(), opts.notes?.[i] || []);
+      bars.forEach((bar) => bar && (opts.line ? bar.setAttribute("r", "5") : bar.setAttribute("opacity", "0.75")));
+      showTooltip(cx, cy, opts.titles[index], rows(), opts.notes?.[index] || []);
     };
     const leave = () => {
-      bars.forEach((b) => b && (opts.line ? b.setAttribute("r", "3") : b.removeAttribute("opacity")));
+      bars.forEach((bar) => bar && (opts.line ? bar.setAttribute("r", "3") : bar.removeAttribute("opacity")));
       hideTooltip();
     };
     hit.addEventListener("pointermove", (e) => enter(e.clientX, e.clientY));
     hit.addEventListener("pointerleave", leave);
     hit.addEventListener("focus", () => {
-      const r = hit.getBoundingClientRect();
-      enter(r.left + r.width / 2, r.top + 40);
+      const rect = hit.getBoundingClientRect();
+      enter(rect.left + rect.width / 2, rect.top + 40);
     });
     hit.addEventListener("blur", leave);
     svg.append(hit);
@@ -204,7 +221,7 @@ export function columnChart(el, opts) {
   if (opts.reference) {
     const ry = y(opts.reference.value);
     svg.insertBefore(
-      s("line", { class: "reference", x1: left, x2: left + plotW, y1: ry, y2: ry }),
+      svgElement("line", { class: "reference", x1: left, x2: left + plotW, y1: ry, y2: ry }),
       svg.querySelector(".hit"),
     );
     svg.insertBefore(
@@ -224,24 +241,24 @@ export function columnChart(el, opts) {
  *         tolerance?: ms (how close a series point must be to the hovered x) }
  */
 export function lineChart(el, opts) {
-  const format = opts.format || ((v) => String(v));
+  const format = opts.format || ((value) => String(value));
   el.replaceChildren();
   const all = opts.series.flatMap((ser) => ser.points);
   if (!all.length) {
-    el.append(h("div", { class: "chart-empty", text: "No data in this range yet." }));
+    el.append(element("div", { class: "chart-empty", text: "No data in this range yet." }));
     return;
   }
   const width = Math.max(240, el.clientWidth || 400);
   const PLOT_H = opts.height || DEFAULT_PLOT_H;
-  const values = all.map((p) => p.v);
+  const values = all.map((point) => point.v);
   const scale = niceScale(opts.yMin ?? Math.min(...values), Math.max(opts.yMax ?? -Infinity, ...values));
   const left = leftMargin(scale, format);
   const right = opts.endLabels ? 64 : 10;
   const plotW = width - left - right;
-  const [d0, d1] = opts.domain.map((d) => d.getTime());
-  const x = (t) => left + ((t.getTime() - d0) / Math.max(1, d1 - d0)) * plotW;
-  const y = (v) => TOP + PLOT_H - ((v - scale.min) / (scale.max - scale.min)) * PLOT_H;
-  const svg = s("svg", {
+  const [d0, d1] = opts.domain.map((date) => date.getTime());
+  const x = (time) => left + ((time.getTime() - d0) / Math.max(1, d1 - d0)) * plotW;
+  const y = (value) => TOP + PLOT_H - ((value - scale.min) / (scale.max - scale.min)) * PLOT_H;
+  const svg = svgElement("svg", {
     viewBox: `0 0 ${width} ${TOP + PLOT_H + AXIS_H}`,
     role: "img",
     "aria-label": opts.ariaLabel || "Line chart",
@@ -275,7 +292,7 @@ export function lineChart(el, opts) {
           .map((point, index) => `${index ? "L" : "M"}${x(point.t).toFixed(1)},${y(point.v).toFixed(1)}`)
           .join("");
         // A dashed line means "projection" (forecasts only; never used for grids/axes).
-        const line = s("path", {
+        const line = svgElement("path", {
           d: path,
           fill: "none",
           stroke: ser.color,
@@ -287,7 +304,9 @@ export function lineChart(el, opts) {
         // A single point has no line to show, so it gets a dot.
         const [only] = ser.points;
         const dot =
-          ser.points.length === 1 ? [s("circle", { cx: x(only.t), cy: y(only.v), r: 4, fill: ser.color })] : [];
+          ser.points.length === 1
+            ? [svgElement("circle", { cx: x(only.t), cy: y(only.v), r: 4, fill: ser.color })]
+            : [];
         return [line, ...dot];
       }),
   );
@@ -296,17 +315,17 @@ export function lineChart(el, opts) {
   if (opts.endLabels) {
     const ends = opts.series
       .filter((ser) => ser.points.length)
-      .map((ser) => ({ ser, p: ser.points[ser.points.length - 1] }))
-      .map((e) => ({ ...e, py: y(e.p.v) }))
-      .sort((a, b) => a.py - b.py);
-    const clear = ends.every((e, i) => i === 0 || e.py - ends[i - 1].py >= 14);
+      .map((ser) => ({ ser, last: ser.points.at(-1) }))
+      .map((end) => ({ ...end, py: y(end.last.v) }))
+      .sort((first, second) => first.py - second.py);
+    const clear = ends.every((end, index) => index === 0 || end.py - ends[index - 1].py >= 14);
     if (clear)
-      svg.append(...ends.map(({ ser, p: last, py }) => text(x(last.t) + 8, py + 4, ser.name, { class: "label" })));
+      svg.append(...ends.map(({ ser, last, py }) => text(x(last.t) + 8, py + 4, ser.name, { class: "label" })));
   }
 
   svg.append(
     ...(opts.markers || []).map((marker) =>
-      s("circle", {
+      svgElement("circle", {
         cx: x(marker.t),
         cy: y(marker.v),
         r: 4.5,
@@ -318,22 +337,22 @@ export function lineChart(el, opts) {
   );
 
   // Crosshair + tooltip, snapping to the nearest data time.
-  const times = [...new Set(all.map((p) => p.t.getTime()))].sort((a, b) => a - b);
+  const times = [...new Set(all.map((point) => point.t.getTime()))].sort((first, second) => first - second);
   const tolerance = opts.tolerance ?? 12 * 3_600_000;
-  const cross = s("line", { class: "crosshair", y1: TOP, y2: TOP + PLOT_H, visibility: "hidden" });
+  const cross = svgElement("line", { class: "crosshair", y1: TOP, y2: TOP + PLOT_H, visibility: "hidden" });
   svg.append(cross);
   const dots = opts.series.map((ser) => {
-    const c = s("circle", {
+    const dot = svgElement("circle", {
       r: 4,
       fill: ser.color,
       stroke: "var(--surface-1)",
       "stroke-width": 2,
       visibility: "hidden",
     });
-    svg.append(c);
-    return c;
+    svg.append(dot);
+    return dot;
   });
-  const overlay = s("rect", {
+  const overlay = svgElement("rect", {
     class: "hit",
     x: left,
     y: TOP,
@@ -352,48 +371,54 @@ export function lineChart(el, opts) {
       .filter(({ dt }) => dt <= tolerance)
       .reduce((best, candidate) => (!best || candidate.dt < best.dt ? candidate : best), null)?.point;
 
-  const showAt = (i, clientX, clientY) => {
-    index = Math.max(0, Math.min(times.length - 1, i));
-    const t = times[index];
-    const px = x(new Date(t));
+  const showAt = (requested, clientX, clientY) => {
+    index = Math.max(0, Math.min(times.length - 1, requested));
+    const time = times[index];
+    const px = x(new Date(time));
     cross.setAttribute("x1", px);
     cross.setAttribute("x2", px);
     cross.setAttribute("visibility", "visible");
     const rows = [];
-    opts.series.forEach((ser, j) => {
-      const p = nearestPoint(ser.points, t);
-      if (p) {
-        dots[j].setAttribute("cx", x(p.t));
-        dots[j].setAttribute("cy", y(p.v));
-        dots[j].setAttribute("visibility", "visible");
-        rows.push({ name: ser.name, color: ser.color, value: format(p.v) + (p.extra ? ` · ${p.extra}` : "") });
+    opts.series.forEach((ser, seriesIndex) => {
+      const point = nearestPoint(ser.points, time);
+      if (point) {
+        dots[seriesIndex].setAttribute("cx", x(point.t));
+        dots[seriesIndex].setAttribute("cy", y(point.v));
+        dots[seriesIndex].setAttribute("visibility", "visible");
+        rows.push({
+          name: ser.name,
+          color: ser.color,
+          value: format(point.v) + (point.extra ? ` · ${point.extra}` : ""),
+        });
       } else {
-        dots[j].setAttribute("visibility", "hidden");
+        dots[seriesIndex].setAttribute("visibility", "hidden");
       }
     });
-    const notes = (opts.markers || []).filter((m) => Math.abs(m.t.getTime() - t) <= tolerance).map((m) => m.note);
+    const notes = (opts.markers || [])
+      .filter((marker) => Math.abs(marker.t.getTime() - time) <= tolerance)
+      .map((marker) => marker.note);
     const rect = svg.getBoundingClientRect();
     const scaleX = rect.width / width;
     showTooltip(
       clientX ?? rect.left + px * scaleX,
       clientY ?? rect.top + 30,
-      opts.titleFormat(new Date(t)),
+      opts.titleFormat(new Date(time)),
       rows,
       notes,
     );
   };
   const hide = () => {
     cross.setAttribute("visibility", "hidden");
-    dots.forEach((d) => d.setAttribute("visibility", "hidden"));
+    dots.forEach((dot) => dot.setAttribute("visibility", "hidden"));
     hideTooltip();
   };
   overlay.addEventListener("pointermove", (e) => {
     const rect = svg.getBoundingClientRect();
     const svgX = ((e.clientX - rect.left) / rect.width) * width;
-    const t = d0 + ((svgX - left) / plotW) * (d1 - d0);
+    const pointerTime = d0 + ((svgX - left) / plotW) * (d1 - d0);
     // The nearest data time (the earlier one on a tie).
     const nearest = times.reduce(
-      (best, time, index) => (Math.abs(time - t) < Math.abs(times[best] - t) ? index : best),
+      (best, time, index) => (Math.abs(time - pointerTime) < Math.abs(times[best] - pointerTime) ? index : best),
       0,
     );
     showAt(nearest, e.clientX, e.clientY);
@@ -417,32 +442,32 @@ export function lineChart(el, opts) {
  *   table: { columns: string[], rows: (string|number)[][] } }
  */
 export function chartCard(spec) {
-  const body = h("div", { class: "chart-body" });
-  const tableWrap = h("div", { class: "table-wrap", hidden: true });
-  const toggle = h("button", { type: "button", class: "chart-toggle", "aria-pressed": "false", text: "Table" });
+  const body = element("div", { class: "chart-body" });
+  const tableWrap = element("div", { class: "table-wrap", hidden: true });
+  const toggle = element("button", { type: "button", class: "chart-toggle", "aria-pressed": "false", text: "Table" });
   const legend =
     spec.legend && spec.legend.length > 1
-      ? h(
+      ? element(
           "ul",
           { class: "legend" },
           spec.legend.map((item) => {
-            const key = h("span", { class: item.kind === "line" ? "key-line" : "key-rect" });
+            const key = element("span", { class: item.kind === "line" ? "key-line" : "key-rect" });
             key.style.background = item.color;
-            return h("li", {}, key, h("span", { text: item.name }));
+            return element("li", {}, key, element("span", { text: item.name }));
           }),
         )
       : null;
-  const card = h(
+  const card = element(
     "section",
     { class: "chart-card", "aria-label": spec.title },
-    h(
+    element(
       "div",
       { class: "chart-head" },
-      h(
+      element(
         "div",
         {},
-        h("h3", { class: "chart-title", text: spec.title }),
-        spec.sub ? h("p", { class: "chart-sub", text: spec.sub }) : null,
+        element("h3", { class: "chart-title", text: spec.title }),
+        spec.sub ? element("p", { class: "chart-sub", text: spec.sub }) : null,
       ),
       toggle,
     ),
@@ -451,26 +476,26 @@ export function chartCard(spec) {
     tableWrap,
   );
 
-  const table = h(
+  const table = element(
     "table",
     { class: "data-table" },
-    h(
+    element(
       "thead",
       {},
-      h(
+      element(
         "tr",
         {},
-        spec.table.columns.map((c) => h("th", { scope: "col", text: c })),
+        spec.table.columns.map((column) => element("th", { scope: "col", text: column })),
       ),
     ),
-    h(
+    element(
       "tbody",
       {},
       spec.table.rows.map((row) =>
-        h(
+        element(
           "tr",
           {},
-          row.map((cell) => h("td", { text: String(cell) })),
+          row.map((cell) => element("td", { text: String(cell) })),
         ),
       ),
     ),

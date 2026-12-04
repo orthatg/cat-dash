@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode, useCallback, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Dashboard } from "../src/Dashboard.jsx";
-import { DataSourceProvider } from "../src/data/source.js";
+import { DataSourceProvider } from "../src/dataSource.js";
 import { DemoPanel, GearButton } from "./DemoPanel.jsx";
 import { demoSource } from "./source.js";
 
@@ -14,7 +14,7 @@ function DemoPage() {
   return (
     <Dashboard
       badge={<span className="demo-badge">Demo</span>}
-      headerExtra={<GearButton open={open} onToggle={() => setOpen((o) => !o)} buttonRef={gearRef} />}
+      headerExtra={<GearButton open={open} onToggle={() => setOpen((wasOpen) => !wasOpen)} buttonRef={gearRef} />}
     >
       <DemoPanel open={open} onClose={close} gearRef={gearRef} />
     </Dashboard>

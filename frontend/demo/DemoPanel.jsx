@@ -12,7 +12,7 @@ const GEAR =
 
 /** Re-render on every store change (the store mutates its settings object in place). */
 function useStore() {
-  const [, bump] = useReducer((n) => n + 1, 0);
+  const [, bump] = useReducer((count) => count + 1, 0);
   useEffect(() => store.onChange(bump), []);
   useEffect(() => {
     historySource.listeners.add(bump);
@@ -23,7 +23,7 @@ function useStore() {
   return store.get();
 }
 
-const read = (settings, path) => path.split(".").reduce((o, k) => o?.[k], settings);
+const read = (settings, path) => path.split(".").reduce((value, key) => value?.[key], settings);
 
 export function GearButton({ open, onToggle, buttonRef }) {
   return (
@@ -41,25 +41,25 @@ export function GearButton({ open, onToggle, buttonRef }) {
   );
 }
 
-function Control({ f, settings, set }) {
-  const id = `demo-${f.path.replace(/\./g, "-")}`;
-  const value = read(settings, f.path);
-  if (f.type === "check") {
+function Control({ field, settings, set }) {
+  const id = `demo-${field.path.replace(/\./g, "-")}`;
+  const value = read(settings, field.path);
+  if (field.type === "check") {
     return (
       <label className="demo-row demo-check" htmlFor={id}>
-        <input type="checkbox" id={id} checked={!!value} onChange={(e) => set(f.path, e.target.checked)} />
-        <span>{f.label}</span>
+        <input type="checkbox" id={id} checked={!!value} onChange={(e) => set(field.path, e.target.checked)} />
+        <span>{field.label}</span>
       </label>
     );
   }
-  if (f.type === "select") {
+  if (field.type === "select") {
     return (
       <div className="demo-row">
-        <label htmlFor={id}>{f.label}</label>
-        <select id={id} value={value} onChange={(e) => set(f.path, e.target.value)}>
-          {f.options.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
+        <label htmlFor={id}>{field.label}</label>
+        <select id={id} value={value} onChange={(e) => set(field.path, e.target.value)}>
+          {field.options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
             </option>
           ))}
         </select>
@@ -68,16 +68,16 @@ function Control({ f, settings, set }) {
   }
   return (
     <div className="demo-row demo-range">
-      <label htmlFor={id}>{f.label}</label>
-      <output htmlFor={id}>{`${value} ${f.unit}`}</output>
+      <label htmlFor={id}>{field.label}</label>
+      <output htmlFor={id}>{`${value} ${field.unit}`}</output>
       <input
         type="range"
         id={id}
-        min={f.min}
-        max={f.max}
-        step={f.step}
+        min={field.min}
+        max={field.max}
+        step={field.step}
         value={value}
-        onChange={(e) => set(f.path, Number(e.target.value))}
+        onChange={(e) => set(field.path, Number(e.target.value))}
       />
     </div>
   );
@@ -97,10 +97,10 @@ function sourceText(settings) {
 }
 
 /** One entry of a section: a subheading, the history-source note, or a control. */
-function Field({ f, settings, set }) {
-  if (f.heading) return <p className="demo-sub">{f.heading}</p>;
-  if (f.note) return <SourceNote settings={settings} />;
-  return <Control f={f} settings={settings} set={set} />;
+function Field({ field, settings, set }) {
+  if (field.heading) return <p className="demo-sub">{field.heading}</p>;
+  if (field.note) return <SourceNote settings={settings} />;
+  return <Control field={field} settings={settings} set={set} />;
 }
 
 export function DemoPanel({ open, onClose, gearRef }) {
@@ -180,8 +180,8 @@ export function DemoPanel({ open, onClose, gearRef }) {
       {sections().map((sec) => (
         <details key={sec.title} className="demo-section" open={sec.open}>
           <summary>{sec.title}</summary>
-          {sec.fields.map((f, i) => (
-            <Field key={f.path ?? i} f={f} settings={settings} set={set} />
+          {sec.fields.map((field, index) => (
+            <Field key={field.path ?? index} field={field} settings={settings} set={set} />
           ))}
         </details>
       ))}

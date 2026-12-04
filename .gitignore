@@ -21,7 +21,8 @@ out/
 .vite/
 
 # Local data (history DB, login tokens, probe dumps)
-data/
+/data/
+/backend/data/
 *.sqlite
 *.sqlite3
 *.db

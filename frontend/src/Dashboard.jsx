@@ -76,9 +76,9 @@ function History({ dash, readouts }) {
       <summary>
         <span className="more-label">History</span>
         <span className="facts">
-          {facts.map((fact, i) => (
-            <span key={i} className="fact">
-              {fact.map((part, j) => (part.strong ? <strong key={j}>{part.text}</strong> : part.text))}
+          {facts.map((fact, index) => (
+            <span key={index} className="fact">
+              {fact.map((part, partIndex) => (part.strong ? <strong key={partIndex}>{part.text}</strong> : part.text))}
             </span>
           ))}
           {historyFailed && <span className="fact fact-failed">Didn't load</span>}
@@ -90,9 +90,9 @@ function History({ dash, readouts }) {
           Last
         </span>
         <span className="range" role="radiogroup" aria-labelledby="range-label">
-          {RANGES.map((d) => (
-            <button key={d} type="button" role="radio" aria-checked={d === days} onClick={() => setDays(d)}>
-              {d}d
+          {RANGES.map((range) => (
+            <button key={range} type="button" role="radio" aria-checked={range === days} onClick={() => setDays(range)}>
+              {range}d
             </button>
           ))}
         </span>
@@ -102,8 +102,8 @@ function History({ dash, readouts }) {
         {history && <MealsTile meals={meals} catColors={catColors} />}
       </div>
       <div className={`charts${loading}`}>
-        {builders.map((b) => (
-          <ImperativeNode key={b.key} build={b.build} />
+        {builders.map((builder) => (
+          <ImperativeNode key={builder.key} build={builder.build} />
         ))}
       </div>
     </details>
@@ -116,10 +116,10 @@ function HeroCards({ litterBoxes, cleaning, catColors }) {
     <>
       {!litterBoxes.length && <p className="muted">No litter box connected.</p>}
       {litterBoxes.map((box) => [
-        <DrawerCard key={`${box.id}-drawer`} d={box.drawer} />,
-        <LitterCard key={`${box.id}-litter`} l={box.litter} />,
+        <DrawerCard key={`${box.id}-drawer`} drawer={box.drawer} />,
+        <LitterCard key={`${box.id}-litter`} litter={box.litter} />,
       ])}
-      <CleaningCard c={cleaning} catColors={catColors} />
+      <CleaningCard cleaning={cleaning} catColors={catColors} />
     </>
   );
 }

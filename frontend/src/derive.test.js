@@ -5,7 +5,7 @@ import { assignColors, catStatsOf, dayList, feederCatsOf } from "./derive.js";
 const NOW = new Date(2026, 10, 30, 14, 0).getTime();
 
 /** History with two feeders (one shared by two cats) and a litter-only cat. */
-const history = /** @type {import("./data/source.js").History} */ (
+const history = /** @type {import("./dataSource.js").History} */ (
   /** @type {unknown} */ ({
     feeds: [
       {
