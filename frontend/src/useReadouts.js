@@ -15,7 +15,7 @@ import {
   readMeals,
   readPatterns,
 } from "../js/readouts.js";
-import { byName } from "./data/source.js";
+import { byName } from "./dataSource.js";
 
 /** @param {import("./useDashboard.js").Dashboard} dash */
 export function useReadouts({ status, roomba, now, feederCats, catStats, history, days }) {

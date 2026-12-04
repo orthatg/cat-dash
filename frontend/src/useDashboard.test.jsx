@@ -2,7 +2,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { DataSourceProvider } from "./data/source.js";
+import { DataSourceProvider } from "./dataSource.js";
 import { useDashboard } from "./useDashboard.js";
 
 const box = (over = {}) => ({

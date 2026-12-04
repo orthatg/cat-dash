@@ -4,7 +4,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { beforeAll, expect, test, vi } from "vitest";
-import { DataSourceProvider } from "./data/source.js";
+import { DataSourceProvider } from "./dataSource.js";
 import { Dashboard } from "./Dashboard.jsx";
 
 const renders = vi.hoisted(() => /** @type {Record<string, number>} */ ({}));

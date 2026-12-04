@@ -4,7 +4,7 @@
 
 import { isoDay } from "../js/format.js";
 
-/** @typedef {import("./data/source.js").History} History */
+/** @typedef {import("./dataSource.js").History} History */
 /** @typedef {import("../js/readouts.js").CatStats} CatStats */
 
 // Identity colors (fixed slot per entity, never by rank). A cat keeps the same color in

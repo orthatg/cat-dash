@@ -5,14 +5,14 @@
 
 import { keepPreviousData, replaceEqualDeep, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useDataSource } from "./data/source.js";
+import { useDataSource } from "./dataSource.js";
 import { assignColors, catStatsOf, feederCatsOf, historyKey } from "./derive.js";
 
 /** @typedef {import("../js/types.js").Status} Status */
 /** @typedef {import("../js/types.js").RoombaStatus} RoombaStatus */
 /** @typedef {import("../js/types.js").RoombaWatch} RoombaWatch */
-/** @typedef {import("./data/source.js").LiveState} LiveState */
-/** @typedef {import("./data/source.js").History} History */
+/** @typedef {import("./dataSource.js").LiveState} LiveState */
+/** @typedef {import("./dataSource.js").History} History */
 
 export const RANGES = [7, 30, 90];
 export const HISTORY_REFRESH_MS = 10 * 60_000;
