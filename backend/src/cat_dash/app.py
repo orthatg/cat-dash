@@ -7,8 +7,8 @@ import contextlib
 import logging
 from bisect import bisect_right
 from collections import defaultdict
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from datetime import UTC, datetime, timedelta
 from statistics import median
 from zoneinfo import ZoneInfo
@@ -17,6 +17,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from .adapters.litterrobot import LitterRobotAdapter, TokenFile
 from .adapters.petlibro import PetlibroAdapter
@@ -108,7 +109,25 @@ def build_roomba(settings: Settings) -> RoombaService | None:
         device_id=settings.roomba_blid,
         timezone=settings.timezone,
         cache_seconds=settings.roomba_cache_seconds,
+        reconnect_seconds=settings.roomba_reconnect_seconds,
     )
+
+
+class BinPauseSetting(BaseModel):
+    enabled: bool
+
+
+@contextmanager
+def roomba_http_errors() -> Iterator[None]:
+    """Turn the Roomba client's errors into the HTTP status the dashboard expects."""
+    try:
+        yield
+    except RoombaAuthError as err:
+        raise HTTPException(502, f"Roomba rejected the credentials: {err}") from err
+    except RoombaTimeout as err:
+        raise HTTPException(504, str(err)) from err
+    except RoombaError as err:
+        raise HTTPException(502, f"Roomba unreachable: {err}") from err
 
 
 def create_app(
@@ -165,19 +184,49 @@ def create_app(
     async def status() -> DashboardStatus:
         return hub.snapshot()
 
+    def require_roomba() -> RoombaService:
+        if roomba is None:
+            raise HTTPException(503, "Roomba not configured")
+        return roomba
+
     @app.get("/api/roomba/status", response_model=RoombaStatus)
     async def roomba_status(refresh: bool = False) -> RoombaStatus:
         """Live Roomba status, fetched from the robot on request (cached ~30 s)."""
-        if roomba is None:
-            raise HTTPException(503, "Roomba not configured")
-        try:
-            return await roomba.status(refresh=refresh)
-        except RoombaAuthError as err:
-            raise HTTPException(502, f"Roomba rejected the credentials: {err}") from err
-        except RoombaTimeout as err:
-            raise HTTPException(504, str(err)) from err
-        except RoombaError as err:
-            raise HTTPException(502, f"Roomba unreachable: {err}") from err
+        service = require_roomba()
+        with roomba_http_errors():
+            return await service.status(refresh=refresh)
+
+    @app.post("/api/roomba/start")
+    async def roomba_start() -> dict:
+        """Start a cleaning job. The robot sends no reply; poll the status for the result."""
+        service = require_roomba()
+        with roomba_http_errors():
+            await service.start()
+        return {"sent": "start"}
+
+    @app.post("/api/roomba/find")
+    async def roomba_find() -> dict:
+        """Make the robot beep so you can locate it. Does nothing while it is on its dock."""
+        service = require_roomba()
+        with roomba_http_errors():
+            await service.find()
+        return {"sent": "find"}
+
+    @app.post("/api/roomba/settings/bin-pause")
+    async def roomba_bin_pause(setting: BinPauseSetting) -> dict:
+        """Pause (or not) when the bin is full. Takes effect on the robot's next mission."""
+        service = require_roomba()
+        with roomba_http_errors():
+            await service.set_bin_pause(setting.enabled)
+        return {"sent": {"binPause": setting.enabled}}
+
+    @app.post("/api/roomba/stop")
+    async def roomba_stop() -> dict:
+        """Stop the current cleaning job (the robot stays where it is)."""
+        service = require_roomba()
+        with roomba_http_errors():
+            await service.stop()
+        return {"sent": "stop"}
 
     @app.get("/api/stream")
     async def stream(request: Request) -> StreamingResponse:

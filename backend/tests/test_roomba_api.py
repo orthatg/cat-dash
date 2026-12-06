@@ -15,6 +15,19 @@ class FakeRoombaClient:
             "cleanMissionStatus": {"phase": "run", "cycle": "quick", "error": 0},
         }
         self.calls = 0
+        self.commands = []
+        self.preferences = []
+        self.command_error = None
+
+    async def set_preferences(self, preferences, timeout: float = 15.0):
+        if self.command_error:
+            raise self.command_error
+        self.preferences.append(preferences)
+
+    async def send_command(self, command, timeout: float = 15.0):
+        if self.command_error:
+            raise self.command_error
+        self.commands.append(command)
 
     async def fetch_state(self, timeout: float = 15.0):
         self.calls += 1
@@ -32,7 +45,9 @@ def clean_env(monkeypatch):
 def make_client(client_fake=None, **kw):
     service = None
     if client_fake is not None:
-        service = RoombaService(client_fake, device_id="BLID1", timezone="UTC", cache_seconds=30)
+        service = RoombaService(
+            client_fake, device_id="BLID1", timezone="UTC", cache_seconds=30, reconnect_seconds=0
+        )
     app = create_app(
         Settings(_env_file=None, timezone="UTC"),
         store=Store(":memory:"),
@@ -117,3 +132,74 @@ def test_app_builds_roomba_from_settings(monkeypatch):
     app = create_app(settings, store=Store(":memory:"), hub=Hub(), adapters=[])
     with TestClient(app) as http:
         assert http.get("/api/status").json()["configured"]["roomba"] is True
+
+
+@pytest.mark.parametrize("command", ["start", "stop", "find"])
+def test_command_is_sent_to_the_robot(command):
+    fake = FakeRoombaClient()
+    with make_client(fake) as http:
+        r = http.post(f"/api/roomba/{command}")
+        assert r.status_code == 200
+        assert r.json() == {"sent": command}
+        assert fake.commands == [command]
+
+
+@pytest.mark.parametrize("command", ["start", "stop", "find"])
+def test_command_503_when_not_configured(command):
+    with make_client() as http:
+        assert http.post(f"/api/roomba/{command}").status_code == 503
+
+
+@pytest.mark.parametrize(
+    ("error", "status_code"),
+    [
+        (RoombaAuthError("nope"), 502),
+        (RoombaTimeout("took too long"), 504),
+        (RoombaError("boom"), 502),
+    ],
+)
+def test_failed_command_maps_to_http_error(error, status_code):
+    fake = FakeRoombaClient()
+    fake.command_error = error
+    with make_client(fake) as http:
+        r = http.post("/api/roomba/start")
+        assert r.status_code == status_code
+        assert str(error) in r.json()["detail"]
+        assert fake.commands == []
+
+
+def test_a_get_never_sends_a_command():
+    fake = FakeRoombaClient()
+    with make_client(fake) as http:
+        assert http.get("/api/roomba/start").status_code != 200
+        assert fake.commands == []
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_bin_pause_setting_is_sent_to_the_robot(enabled):
+    fake = FakeRoombaClient()
+    with make_client(fake) as http:
+        r = http.post("/api/roomba/settings/bin-pause", json={"enabled": enabled})
+        assert r.status_code == 200
+        assert fake.preferences == [{"binPause": enabled}]
+
+
+def test_bin_pause_setting_rejects_a_bad_body():
+    fake = FakeRoombaClient()
+    with make_client(fake) as http:
+        assert http.post("/api/roomba/settings/bin-pause", json={}).status_code == 422
+        assert fake.preferences == []
+
+
+def test_bin_pause_setting_503_when_not_configured():
+    with make_client() as http:
+        r = http.post("/api/roomba/settings/bin-pause", json={"enabled": True})
+        assert r.status_code == 503
+
+
+def test_failed_bin_pause_maps_to_http_error():
+    fake = FakeRoombaClient()
+    fake.command_error = RoombaTimeout("took too long")
+    with make_client(fake) as http:
+        r = http.post("/api/roomba/settings/bin-pause", json={"enabled": True})
+        assert r.status_code == 504

@@ -214,7 +214,9 @@ class FakeClient:
 
 
 def test_api_returns_last_mission_started_at_iso():
-    service = RoombaService(FakeClient(), device_id="BLID1", timezone=CHI, cache_seconds=30)
+    service = RoombaService(
+        FakeClient(), device_id="BLID1", timezone=CHI, cache_seconds=30, reconnect_seconds=0
+    )
     app = create_app(
         Settings(_env_file=None, timezone=CHI),
         store=Store(":memory:"),
