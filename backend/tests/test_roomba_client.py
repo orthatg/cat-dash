@@ -1,6 +1,8 @@
 import asyncio
+import json
 import ssl
 import sys
+import time
 import types
 
 import pytest
@@ -44,7 +46,9 @@ class FakeMessage:
         self.payload = payload
 
 
-def install_fake_aiomqtt(monkeypatch, *, messages=(), enter_error=None, hang=False):
+def install_fake_aiomqtt(
+    monkeypatch, *, messages=(), enter_error=None, hang=False, publish_error=None
+):
     mod = types.ModuleType("aiomqtt")
 
     class MqttError(Exception):
@@ -61,6 +65,7 @@ def install_fake_aiomqtt(monkeypatch, *, messages=(), enter_error=None, hang=Fal
         def __init__(self, **kwargs):
             self.kwargs = kwargs
             self.subscribed = []
+            self.published = []
             Client.instances.append(self)
 
         async def __aenter__(self):
@@ -73,6 +78,13 @@ def install_fake_aiomqtt(monkeypatch, *, messages=(), enter_error=None, hang=Fal
 
         async def subscribe(self, topic):
             self.subscribed.append(topic)
+
+        async def publish(self, topic, payload):
+            if publish_error:
+                raise publish_error(mod)
+            if hang:
+                await asyncio.Event().wait()
+            self.published.append((topic, payload))
 
         @property
         def messages(self):
@@ -139,3 +151,60 @@ async def test_fetch_state_times_out(monkeypatch):
     install_fake_aiomqtt(monkeypatch, hang=True)
     with pytest.raises(RoombaTimeout):
         await MqttRoombaClient("h", "b", "p").fetch_state(0.05)
+
+
+# --- send_command --------------------------------------------------------------
+
+
+@pytest.mark.parametrize("command", ["start", "stop", "find"])
+async def test_send_command_publishes_to_the_cmd_topic(monkeypatch, command):
+    mod = install_fake_aiomqtt(monkeypatch)
+    await MqttRoombaClient("10.0.0.5", "BLID", "pw").send_command(command, 5)
+    robot = mod.Client.instances[0]
+    assert robot.kwargs["username"] == "BLID" and robot.kwargs["password"] == "pw"
+    [(topic, payload)] = robot.published
+    assert topic == "cmd"
+    assert json.loads(payload) == {
+        "command": command,
+        "time": pytest.approx(time.time(), abs=5),
+        "initiator": "localApp",
+    }
+
+
+async def test_send_command_rejected_login_is_auth_error(monkeypatch):
+    install_fake_aiomqtt(monkeypatch, enter_error=lambda m: m.MqttCodeError(5))
+    with pytest.raises(RoombaAuthError):
+        await MqttRoombaClient("h", "b", "p").send_command("start", 5)
+
+
+async def test_send_command_publish_failure_is_roomba_error(monkeypatch):
+    install_fake_aiomqtt(monkeypatch, publish_error=lambda m: m.MqttError("broker gone"))
+    with pytest.raises(RoombaError, match="broker gone") as exc:
+        await MqttRoombaClient("h", "b", "p").send_command("stop", 5)
+    assert not isinstance(exc.value, RoombaAuthError)
+
+
+async def test_send_command_times_out(monkeypatch):
+    install_fake_aiomqtt(monkeypatch, hang=True)
+    with pytest.raises(RoombaTimeout):
+        await MqttRoombaClient("h", "b", "p").send_command("start", 0.05)
+
+
+async def test_set_preferences_publishes_to_the_delta_topic(monkeypatch):
+    mod = install_fake_aiomqtt(monkeypatch)
+    await MqttRoombaClient("h", "BLID", "pw").set_preferences({"binPause": False}, 5)
+    [(topic, payload)] = mod.Client.instances[0].published
+    assert topic == "delta"
+    assert json.loads(payload) == {"state": {"binPause": False}}
+
+
+async def test_set_preferences_failure_is_roomba_error(monkeypatch):
+    install_fake_aiomqtt(monkeypatch, publish_error=lambda m: m.MqttError("broker gone"))
+    with pytest.raises(RoombaError, match="broker gone"):
+        await MqttRoombaClient("h", "b", "p").set_preferences({"binPause": True}, 5)
+
+
+async def test_set_preferences_times_out(monkeypatch):
+    install_fake_aiomqtt(monkeypatch, hang=True)
+    with pytest.raises(RoombaTimeout):
+        await MqttRoombaClient("h", "b", "p").set_preferences({"binPause": True}, 0.05)

@@ -8,6 +8,7 @@ from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from . import secrets
+from .roomba.service import DEFAULT_RECONNECT_SECONDS
 
 PLACEHOLDER = "CHANGE_ME"
 # <repo>/backend (this file is <repo>/backend/src/cat_dash/config.py).
@@ -29,6 +30,8 @@ class Settings(BaseSettings):
     roomba_blid: str | None = None
     roomba_password: SecretStr | None = None
     roomba_cache_seconds: float = 30.0
+    # Pause between connections: the robot refuses one made right after another closes.
+    roomba_reconnect_seconds: float = DEFAULT_RECONNECT_SECONDS
 
     timezone: str = "America/Chicago"
     petlibro_poll_seconds: int = 60

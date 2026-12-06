@@ -34,8 +34,23 @@ open and relay changes over the SSE stream, at the cost of locking out the local
 Other fields worth knowing: `connected`, `dock.state`, `evacAllowed`, `schedHold`,
 `timezone`, `cap` (capabilities), `mssnNavStats`, `batInfo` (redacted: has serials).
 
+## Start / stop
+`POST /api/roomba/start` and `/stop` publish `{"command": "start"|"stop", "time": <epoch s>,
+"initiator": "localApp"}` to the `cmd` topic (the format roombapy and dorita980 use). The
+robot sends no acknowledgement, so the API returns `{"sent": ...}` once the publish is out,
+and the status cache is dropped so the next read shows the new phase. Same credentials and
+one-connection rule as status. Unit tests use a fake `aiomqtt`.
+
+Harmless extras: `POST /api/roomba/find` (beeps if off the dock) and
+`POST /api/roomba/settings/bin-pause` `{"enabled": bool}` (published to the `delta` topic).
+Verified live with `backend/scripts/try_roomba_commands.py` (2026-12-06, robot on dock): `find`
+accepted; `binPause` True -> False -> True read back correctly and was restored. The robot
+refused a new connection (`ECONNREFUSED`) right after one closed; waiting ~5 s fixed it. `RoombaService` now waits `CATDASH_ROOMBA_RECONNECT_SECONDS` (default 5)
+between robot connections, so a status read right after a command no longer fails.
+
 ## Still unknown
 - Error code to text table (only "Robot error N" is shown).
+- Whether `stop` leaves the robot in `stop` or `pause` phase on the i7+ (not yet tried live).
 - Real `phase` values other than `charge` (`run`, `hmUsrDock`, `stuck`... come from docs).
 - Whether Sunday really is day 0 in `cleanSchedule2` (needs a non-daily schedule).
 - Whether a mission still shows `mssnM`/`sqft` while running (expected yes).

@@ -14,6 +14,19 @@ class FakeRoombaClient:
         self.active = 0
         self.max_active = 0
         self.delay = delay
+        self.commands: list[tuple[str, float]] = []
+        self.preferences: list[tuple[dict, float]] = []
+        self.command_error: Exception | None = None
+
+    async def set_preferences(self, preferences, timeout: float = 15.0):
+        if self.command_error:
+            raise self.command_error
+        self.preferences.append((preferences, timeout))
+
+    async def send_command(self, command, timeout: float = 15.0):
+        if self.command_error:
+            raise self.command_error
+        self.commands.append((command, timeout))
 
     async def fetch_state(self, timeout: float = 15.0):
         self.calls.append(timeout)
@@ -31,6 +44,7 @@ class FakeRoombaClient:
 
 
 def service(client, **kw):
+    kw.setdefault("reconnect_seconds", 0)
     return RoombaService(client, device_id="BLID1", timezone="UTC", **kw)
 
 
@@ -118,3 +132,96 @@ async def test_concurrent_calls_share_cache():
     results = await asyncio.gather(*(svc.status() for _ in range(4)))
     assert len(client.calls) == 1
     assert all(r is results[0] for r in results)
+
+
+async def test_start_and_stop_send_commands_with_the_timeout():
+    client = FakeRoombaClient()
+    svc = service(client, timeout=7.0)
+    await svc.start()
+    await svc.stop()
+    assert client.commands == [("start", 7.0), ("stop", 7.0)]
+
+
+async def test_command_clears_the_cached_status():
+    client = FakeRoombaClient([REPORTED, {**REPORTED, "batPct": 79}])
+    svc = service(client, cache_seconds=30)
+    await svc.status()
+    await svc.start()
+    assert (await svc.status()).battery_percent == 79
+    assert len(client.calls) == 2
+
+
+async def test_failed_command_propagates_and_keeps_the_cache():
+    client = FakeRoombaClient()
+    client.command_error = RoombaTimeout("slow")
+    svc = service(client, cache_seconds=30)
+    await svc.status()
+    with pytest.raises(RoombaTimeout):
+        await svc.start()
+    await svc.status()
+    assert len(client.calls) == 1
+
+
+async def test_find_sends_the_find_command():
+    client = FakeRoombaClient()
+    await service(client, timeout=7.0).find()
+    assert client.commands == [("find", 7.0)]
+
+
+async def test_set_bin_pause_sends_the_preference_and_clears_the_cache():
+    client = FakeRoombaClient([REPORTED, {**REPORTED, "batPct": 79}])
+    svc = service(client, cache_seconds=30, timeout=7.0)
+    await svc.status()
+    await svc.set_bin_pause(False)
+    assert client.preferences == [({"binPause": False}, 7.0)]
+    assert (await svc.status()).battery_percent == 79
+
+
+async def test_failed_preference_propagates_and_keeps_the_cache():
+    client = FakeRoombaClient()
+    client.command_error = RoombaTimeout("slow")
+    svc = service(client, cache_seconds=30)
+    await svc.status()
+    with pytest.raises(RoombaTimeout):
+        await svc.set_bin_pause(True)
+    await svc.status()
+    assert len(client.calls) == 1
+
+
+async def test_connections_are_spaced_by_the_reconnect_pause(monkeypatch):
+    clock = [100.0]
+    pauses: list[float] = []
+
+    async def fake_sleep(seconds):
+        pauses.append(seconds)
+        clock[0] += seconds
+
+    monkeypatch.setattr("cat_dash.roomba.service.time.monotonic", lambda: clock[0])
+    monkeypatch.setattr("cat_dash.roomba.service.asyncio.sleep", fake_sleep)
+    svc = service(FakeRoombaClient(), cache_seconds=0, reconnect_seconds=5)
+    await svc.status()  # first connection: no pause
+    clock[0] += 2
+    await svc.start()  # 2 s since the last one closed: wait the other 3
+    clock[0] += 10
+    await svc.find()  # long enough ago: no pause
+    assert pauses == [3]
+
+
+async def test_failed_connection_still_starts_the_pause(monkeypatch):
+    clock = [100.0]
+    pauses: list[float] = []
+
+    async def fake_sleep(seconds):
+        pauses.append(seconds)
+        clock[0] += seconds
+
+    monkeypatch.setattr("cat_dash.roomba.service.time.monotonic", lambda: clock[0])
+    monkeypatch.setattr("cat_dash.roomba.service.asyncio.sleep", fake_sleep)
+    client = FakeRoombaClient()
+    client.command_error = RoombaTimeout("slow")
+    svc = service(client, reconnect_seconds=5)
+    with pytest.raises(RoombaTimeout):
+        await svc.start()
+    client.command_error = None
+    await svc.stop()
+    assert pauses == [5]
