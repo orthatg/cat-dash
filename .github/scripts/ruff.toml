@@ -1,0 +1,2 @@
+# The workflow scripts follow the backend's lint and format rules.
+extend = "../../backend/pyproject.toml"
