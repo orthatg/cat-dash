@@ -1,0 +1,80 @@
+# Weekly release: every Monday, collect the pull requests merged into main
+# since the last tag, add a section to CHANGELOG.md, tag the result
+# vYYYY.MM.DD and publish a GitHub release. Skips the week when nothing merged.
+# The notes are built by .github/scripts/release_notes.py.
+name: Weekly release
+
+on:
+  schedule:
+    - cron: "0 14 * * 1" # Mondays, 14:00 UTC
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build the changelog and notes, but do not push, tag or release
+        type: boolean
+        default: false
+
+# Nothing by default; the job asks for only what it needs.
+permissions: {}
+
+# Two runs at once could pick the same tag; queue them instead.
+concurrency:
+  group: weekly-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the CHANGELOG.md commit and tag, create the release
+    steps:
+      - name: Check out main with full history and tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Test the release-notes script
+        run: python3 -m unittest discover --start-directory .github/scripts
+
+      - name: Build the changelog section and release notes
+        id: notes
+        run: >-
+          python3 .github/scripts/release_notes.py
+          --repo "$GITHUB_REPOSITORY"
+          --notes-file "$RUNNER_TEMP/release-notes.md"
+
+      - name: Show the notes in the run summary
+        if: steps.notes.outputs.release == 'true'
+        env:
+          TAG: ${{ steps.notes.outputs.tag }}
+        run: |
+          {
+            echo "## $TAG"
+            echo
+            cat "$RUNNER_TEMP/release-notes.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit the changelog, tag and push
+        if: steps.notes.outputs.release == 'true' && inputs.dry_run != true
+        env:
+          TAG: ${{ steps.notes.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          git commit --message "Changelog for $TAG"
+          git tag --annotate "$TAG" --message "Release $TAG"
+          git push --atomic origin HEAD:main "refs/tags/$TAG"
+
+      - name: Publish the GitHub release
+        if: steps.notes.outputs.release == 'true' && inputs.dry_run != true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.notes.outputs.tag }}
+        run: >-
+          gh release create "$TAG"
+          --title "$TAG"
+          --notes-file "$RUNNER_TEMP/release-notes.md"
+          --verify-tag
