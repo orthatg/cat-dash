@@ -371,7 +371,7 @@ export const GapsTile = cardMemo(function GapsTile({ gaps, catColors }) {
           />
         ))
       ) : (
-        <p className="muted">Not enough visits yet.</p>
+        <p className="muted">Not enough visits yet</p>
       )}
     </article>
   );
