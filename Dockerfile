@@ -1,7 +1,7 @@
 # Cat Dash: the backend, serving the built dashboard at /.
 #
 # Build for the Synology DS420j (ARM64) on an Apple Silicon Mac:
-#   docker buildx build --platform linux/arm64 -t cat-dash:latest --load .
+#   docker buildx build --platform linux/arm64 --provenance=false -t cat-dash:latest --load .
 # Steps for exporting and running it on the NAS: deploy/synology.md.
 
 # --- 1. Dashboard: static files, so build them on the build machine's own platform ---

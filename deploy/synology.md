@@ -13,7 +13,7 @@ You need a container runtime on the Mac: Docker Desktop, OrbStack or Colima, any
 them provides `docker buildx`. From the repo root:
 
 ```bash
-docker buildx build --platform linux/arm64 -t cat-dash:latest --load .
+docker buildx build --platform linux/arm64 --provenance=false -t cat-dash:latest --load .
 ```
 
 A quick local check before exporting it:
