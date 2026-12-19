@@ -1,0 +1,32 @@
+# Cat Dash as a Synology Container Manager Project. See deploy/synology.md.
+#
+# On the NAS this file sits in the project folder (e.g. /volume1/docker/cat-dash) beside
+# .env (logins and passwords, from deploy/.env.example) and data/ (history and tokens).
+# The image is not built here: import cat-dash.tar into Container Manager first.
+services:
+  cat-dash:
+    image: cat-dash:latest
+    container_name: cat-dash
+    restart: unless-stopped
+    # Normal bridge network: the container reaches the cloud APIs and the Roomba on the
+    # LAN (MQTT, port 8883) through the NAS, and the dashboard is published on port 8000.
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      # Fixed by the image layout; set here so a stray line in .env can't move them.
+      CATDASH_HOST: 0.0.0.0
+      CATDASH_PORT: 8000
+      CATDASH_DATA_DIR: /data
+    volumes:
+      # SQLite history and login tokens, so they survive updates and restarts.
+      - ./data:/data
+    # The DS420j has 1 GB of RAM. Cat Dash uses well under this; the cap keeps a leak from
+    # starving DSM. (Some Synology kernels ignore memory limits, with a warning.)
+    mem_limit: 384m
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

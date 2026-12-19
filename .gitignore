@@ -27,6 +27,10 @@ out/
 *.sqlite3
 *.db
 
+# Exported Docker images (deploy/synology.md)
+*.tar
+*.tar.gz
+
 # OS / editors
 .DS_Store
 .idea/
