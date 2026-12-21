@@ -103,7 +103,9 @@ class PetlibroAdapter:
     async def _poll_device(self, device: dict, now: datetime) -> list[str]:
         """Read one feeder into the store and the hub. Returns the calls that failed."""
         serial = str(device["deviceSn"])
-        cursor_key = f"petlibro:{serial}:records_until"
+        # "v2": from about 2026-12-04 until the client asked for DETECTION_EVENT, polls got
+        # only feeds. A new cursor makes each feeder backfill once and pick the visits up.
+        cursor_key = f"petlibro:{serial}:records_until_v2"
         cursor = await self._store.get_state(cursor_key)
         since = datetime.fromisoformat(cursor) - OVERLAP if cursor else now - BACKFILL
         calls = {
