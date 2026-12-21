@@ -74,7 +74,41 @@ It restarts with the NAS (`restart: unless-stopped`).
 Open `http://192.168.0.42:8000`. Logs: **Container → cat-dash → Log**. The container
 shows as *healthy* once `/api/health` answers.
 
-## Updating
+## Deploying with one command
+
+Once the project from steps 3 to 5 exists, updates can go out from the Mac with:
+
+```bash
+deploy/push-to-nas.sh
+```
+
+It builds the image and streams it to the NAS over SSH. Then it loads the image,
+recreates the container with `docker compose up -d`, removes the image it replaced, and
+waits for `/api/health`. `.env` and `data/` are kept. It deploys whatever is checked out,
+and its build step names the commit and says if there are uncommitted changes.
+
+One-time setup:
+
+1. **Turn on SSH in DSM:** Control Panel → Terminal & SNMP → **Enable SSH service**
+   (port 22). Only accounts in the `administrators` group can log in.
+2. **Add the NAS to `~/.ssh/config` on the Mac**, using your NAS account name:
+
+   ```
+   Host cat-dash-nas
+     HostName 192.168.0.42
+     User your-nas-account
+   ```
+
+3. **Optional, use a key instead of your password for SSH:** run
+   `ssh-copy-id cat-dash-nas` once. DSM accepts keys after you turn on
+   **User Home** (Control Panel → User & Group → Advanced). Without that, SSH asks for
+   your password at each of the script's three connections.
+
+The script still asks for your NAS password once, for `sudo`. Docker on DSM only runs as
+root, and this way nothing on the NAS needs permanent changes. To use another host or
+folder, set `NAS_SSH`, `NAS_DIR` or `NAS_URL` (see the top of the script).
+
+## Updating by hand
 
 1. On the Mac: rebuild and export (steps 1 and 2).
 2. **Project → cat-dash → Action → Stop**.
