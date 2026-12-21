@@ -10,7 +10,7 @@ from typing import Any
 
 import httpx
 
-from .parse import flatten_records
+from .parse import DETECTION, FEED_SUCCESS, flatten_records
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -22,6 +22,9 @@ APP_VERSION = "1.3.45"
 
 # The API accepts up to at least 200 records per page (verified live).
 PAGE_SIZE = 200
+# Work-record kinds the parser reads. The API applies the `type` filter (since about
+# 2026-12-04; it used to ignore it), so a kind left out here is never returned.
+RECORD_TYPES = [FEED_SUCCESS, DETECTION]
 
 CODE_OK = 0
 CODE_NOT_LOGGED_IN = 1009
@@ -174,17 +177,14 @@ class PetlibroClient:
     async def work_records(
         self, serial: str, start: datetime, end: datetime, size: int = PAGE_SIZE
     ) -> Any:
-        """One page of records (all kinds, newest first), grouped by day.
-
-        The `type` field is sent the way the app does, but the API ignores it.
-        """
+        """One page of records of the RECORD_TYPES kinds, newest first, grouped by day."""
         await self.ensure_login()
         body = {
             "deviceSn": serial,
             "startTime": int(start.timestamp() * 1000),
             "endTime": int(end.timestamp() * 1000),
             "size": size,
-            "type": ["GRAIN_OUTPUT_SUCCESS"],
+            "type": RECORD_TYPES,
         }
         return await self._request("/device/workRecord/list", body)
 
