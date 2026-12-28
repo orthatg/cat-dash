@@ -106,7 +106,18 @@ One-time setup:
    **User Home** (Control Panel → User & Group → Advanced). Without that, SSH asks for
    your password once per deploy.
 
-The script still asks for your NAS password once, for `sudo`. Docker on DSM only runs as
+4. **Optional, stop typing the NAS password:** save it in the Mac's Keychain once. This
+   asks for the password without showing it:
+
+   ```bash
+   security add-generic-password -U -s cat-dash-nas -a "$USER" -w
+   ```
+
+   The script then uses it for SSH and `sudo`. Anything running as you on this Mac can read
+   it too. Run the command again after changing the password; to go back to typing it, run
+   `security delete-generic-password -s cat-dash-nas`.
+
+Without step 4 the script asks for your NAS password, for `sudo`. Docker on DSM only runs as
 root, and this way nothing on the NAS needs permanent changes. The script looks for
 `docker/cat-dash` on every volume. To use another host or folder, set `NAS_SSH`, `NAS_DIR` or `NAS_URL` (see the top of the script).
 
