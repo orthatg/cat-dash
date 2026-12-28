@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS litter_snapshots (
     waste_drawer_percent REAL,
     litter_level_percent REAL,
     cat_weight_lbs REAL,
+    litter_distance_mm REAL,
     PRIMARY KEY (device_id, ts)
 );
 CREATE TABLE IF NOT EXISTS feed_events (
@@ -55,6 +56,14 @@ CREATE TABLE IF NOT EXISTS drawer_empties (
     level_before REAL,
     PRIMARY KEY (device_id, ts)
 );
+CREATE TABLE IF NOT EXISTS litter_dispenses (
+    device_id TEXT NOT NULL,
+    ts TEXT NOT NULL,
+    reading REAL NOT NULL,
+    distance_before_mm REAL,
+    distance_after_mm REAL,
+    PRIMARY KEY (device_id, ts)
+);
 CREATE TABLE IF NOT EXISTS sync_state (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -80,7 +89,17 @@ class Store:
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(str(path), check_same_thread=False)
         self._conn.executescript(_SCHEMA)
+        self._add_missing_columns()
         self._lock = asyncio.Lock()
+
+    def _add_missing_columns(self) -> None:
+        """Bring a database made by an older version up to the current schema."""
+        columns = {row[1] for row in self._conn.execute("PRAGMA table_info(litter_snapshots)")}
+        if "litter_distance_mm" not in columns:
+            with self._conn:
+                self._conn.execute(
+                    "ALTER TABLE litter_snapshots ADD COLUMN litter_distance_mm REAL"
+                )
 
     async def _run(self, fn, *args):
         async with self._lock:
@@ -139,12 +158,16 @@ class Store:
             status.waste_drawer_percent,
             status.litter_level_percent,
             status.cat_weight_lbs,
+            status.litter_distance_mm,
         )
 
         def write() -> None:
             with self._conn:
                 self._conn.execute(
-                    "INSERT OR REPLACE INTO litter_snapshots VALUES (?, ?, ?, ?, ?)", row
+                    "INSERT OR REPLACE INTO litter_snapshots (device_id, ts, waste_drawer_percent,"
+                    " litter_level_percent, cat_weight_lbs, litter_distance_mm)"
+                    " VALUES (?, ?, ?, ?, ?, ?)",
+                    row,
                 )
 
         await self._run(write)
@@ -152,8 +175,9 @@ class Store:
     async def litter_snapshots(self, device_id: str, since: datetime) -> list[dict]:
         def read():
             return self._conn.execute(
-                "SELECT ts, waste_drawer_percent, litter_level_percent, cat_weight_lbs"
-                " FROM litter_snapshots WHERE device_id = ? AND ts >= ? ORDER BY ts",
+                "SELECT ts, waste_drawer_percent, litter_level_percent, cat_weight_lbs,"
+                " litter_distance_mm FROM litter_snapshots"
+                " WHERE device_id = ? AND ts >= ? ORDER BY ts",
                 (device_id, _ts(since)),
             ).fetchall()
 
@@ -163,8 +187,63 @@ class Store:
                 "waste_drawer_percent": r[1],
                 "litter_level_percent": r[2],
                 "cat_weight_lbs": r[3],
+                "litter_distance_mm": r[4],
             }
             for r in await self._run(read)
+        ]
+
+    async def litter_distances(
+        self, device_id: str, start: datetime, end: datetime
+    ) -> list[tuple[datetime, float]]:
+        def read():
+            return self._conn.execute(
+                "SELECT ts, litter_distance_mm FROM litter_snapshots WHERE device_id = ?"
+                " AND ts >= ? AND ts <= ? AND litter_distance_mm IS NOT NULL ORDER BY ts",
+                (device_id, _ts(start), _ts(end)),
+            ).fetchall()
+
+        return [(_dt(row[0]), row[1]) for row in await self._run(read)]
+
+    # --- hopper dispenses ---
+    async def save_litter_dispense(
+        self,
+        device_id: str,
+        dispensed_at: datetime,
+        reading: float,
+        distance_before_mm: float | None,
+        distance_after_mm: float | None,
+    ) -> None:
+        row = (device_id, _ts(dispensed_at), reading, distance_before_mm, distance_after_mm)
+
+        def write() -> None:
+            with self._conn:
+                self._conn.execute(
+                    "INSERT OR REPLACE INTO litter_dispenses VALUES (?, ?, ?, ?, ?)", row
+                )
+
+        await self._run(write)
+
+    async def litter_dispenses(self, device_id: str, since: datetime | None = None) -> list[dict]:
+        """Each dispense, oldest first. litter_added_mm is how far the litter rose, and is
+        None without a distance reading on both sides."""
+
+        def read():
+            return self._conn.execute(
+                "SELECT ts, reading, distance_before_mm, distance_after_mm,"
+                " distance_before_mm - distance_after_mm FROM litter_dispenses"
+                " WHERE device_id = ? AND ts >= ? ORDER BY ts",
+                (device_id, _ts(since) if since else ""),
+            ).fetchall()
+
+        return [
+            {
+                "timestamp": row[0],
+                "reading": row[1],
+                "distance_before_mm": row[2],
+                "distance_after_mm": row[3],
+                "litter_added_mm": row[4],
+            }
+            for row in await self._run(read)
         ]
 
     # --- feed events ---

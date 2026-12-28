@@ -237,7 +237,17 @@ export function litterProblems(/** @type {LitterBox} */ box, now = Date.now()) {
   if (litter === "empty") add("critical", "litter", "Out of litter", "Refill the box.");
   else if (litter === "refill")
     add("warning", "litter", "Litter needs a refill", "Top it up, or check the hopper isn't empty.");
-  else if (box.hopper_empty)
+  if (box.hopper_stalled) {
+    const last = toDate(box.hopper_last_dispensed_at);
+    add(
+      "warning",
+      "litter",
+      "Hopper has stopped dispensing",
+      `No litter added in ${number(box.hopper_cycles_since_dispense)} clean cycles${
+        last ? ` (last: ${dayClock(last, now)})` : ""
+      }. Check it for a jam, that it's seated properly, and that it has litter.`,
+    );
+  } else if (litter === "good" && box.hopper_empty)
     add(
       "warning",
       "litter",
@@ -446,9 +456,11 @@ function readHopper(/** @type {LitterBox} */ box, now = Date.now()) {
   const empty = !!box.hopper_empty;
   const out = toDate(box.hopper_empty_at);
   const level = empty ? "empty" : pct <= HOPPER_LOW_PERCENT ? "low" : "ok";
-  const text = empty
-    ? "Hopper is likely out: refill it"
-    : `Hopper ~${number(pct)}%${out ? ` · lasts to ${lowerDay(dayClock(out, now))}` : ""}`;
+  const text = box.hopper_stalled
+    ? "Hopper isn't dispensing: check it"
+    : empty
+      ? "Hopper is likely out: refill it"
+      : `Hopper ~${number(pct)}%${out ? ` · lasts to ${lowerDay(dayClock(out, now))}` : ""}`;
   const refilled = toDate(box.hopper_refilled_at);
   const why = `Estimate: the hopper has no sensor. Assumes it was refilled when the drawer was last emptied${
     refilled ? ` (${dayClock(refilled, now)})` : ""

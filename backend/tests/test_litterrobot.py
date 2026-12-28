@@ -36,10 +36,16 @@ def test_status_from_real_robot():
     assert status.waste_drawer_percent == 0.0 and status.waste_drawer_state == "empty"
     assert status.waste_drawer_full is False
     assert (status.litter_level_percent, status.litter_level_state) == (90.0, "OPTIMAL")
+    assert status.litter_distance_mm == 450
     assert status.cat_weight_lbs == 5.38
     # pylitterbot's cycle_count is the lifetime odometer, not "since drawer emptied".
     assert status.lifetime_cycles == 7299
     assert status.last_emptied_at is None  # filled from history by the adapter
+
+
+def test_no_litter_distance_while_the_globe_turns():
+    data = json.loads(FIXTURE.read_text()) | {"robotStatus": "ROBOT_CLEAN"}
+    assert status_from_robot(LitterRobot4(data=data, account=None)).litter_distance_mm is None
 
 
 def test_drawer_full_state():
@@ -207,3 +213,62 @@ async def test_status_carries_drawer_forecast(tmp_path):
     assert status.drawer_usual_empty_percent == 70.0  # median of 60 and 80
     days_to_full = (status.drawer_full_at - status.updated_at).total_seconds() / 86400
     assert round(days_to_full, 1) == 5.1
+
+
+async def synced_status(tmp_path, cycles: int, dispensed: bool = True, **robot_data):
+    """The box's status after a sync with `cycles` clean cycles since the last dispense."""
+    start = datetime.now(UTC).replace(microsecond=0) - timedelta(days=5)
+    entries = [raw(start - timedelta(hours=1), "robotCycleStatusIdle")]  # before the dispense
+    if dispensed:
+        entries.append(raw(start, "litterHopperDispensed", "73"))
+    entries += [raw(start + timedelta(hours=i + 1), "robotCycleStatusIdle") for i in range(cycles)]
+    data = json.loads(FIXTURE.read_text()) | robot_data
+    robot = HistoryRobot(LitterRobot4(data=data, account=None), entries)
+    hub, store = Hub(), Store(":memory:")
+    adapter = LitterRobotAdapter(hub, store, "u", "p", TokenFile(tmp_path / "t.json"))
+    adapter._account = SimpleNamespace(get_robots=lambda _cls: [robot])
+    await adapter.sync_history()
+    return hub.litter_box("abc123unitid"), start
+
+
+async def test_status_reports_a_hopper_stall(tmp_path):
+    status, dispensed_at = await synced_status(tmp_path, cycles=20)
+    assert status.hopper_stalled is True
+    assert status.hopper_cycles_since_dispense == 20
+    assert status.hopper_last_dispensed_at == dispensed_at
+
+    status, _ = await synced_status(tmp_path, cycles=19)
+    assert status.hopper_stalled is False
+
+
+async def test_no_stall_without_a_hopper(tmp_path):
+    never_dispensed, _ = await synced_status(tmp_path, cycles=30, dispensed=False)
+    assert never_dispensed.hopper_stalled is None
+    removed, _ = await synced_status(tmp_path, cycles=30, isHopperRemoved=True)
+    assert removed.hopper_stalled is None
+
+
+async def test_sync_saves_how_much_each_dispense_added(tmp_path):
+    dispensed_at = datetime.now(UTC).replace(microsecond=0) - timedelta(hours=1)
+    robot = HistoryRobot(real_robot(), [raw(dispensed_at, "litterHopperDispensed", "73")])
+    store = Store(":memory:")
+    adapter = LitterRobotAdapter(Hub(), store, "u", "p", TokenFile(tmp_path / "t.json"))
+    adapter._account = SimpleNamespace(get_robots=lambda _cls: [robot])
+
+    async def snapshot(minutes: int, distance: int):
+        data = json.loads(FIXTURE.read_text()) | {"litterLevel": distance}
+        box = LitterRobot4(data=data, account=None)
+        await store.add_litter_snapshot(
+            status_from_robot(box, now=dispensed_at + timedelta(minutes=minutes))
+        )
+
+    await snapshot(-5, 460)
+    await adapter.sync_history()
+    [saved] = await store.litter_dispenses("abc123unitid")
+    assert (saved["reading"], saved["distance_before_mm"]) == (73, 460)
+    assert saved["litter_added_mm"] is None  # nothing read after it yet
+
+    await snapshot(5, 452)
+    await adapter.sync_history()
+    [saved] = await store.litter_dispenses("abc123unitid")
+    assert (saved["distance_after_mm"], saved["litter_added_mm"]) == (452, 8)

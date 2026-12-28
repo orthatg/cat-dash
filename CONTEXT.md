@@ -17,7 +17,8 @@ last visit (`CLEAN_WAIT_MIN`); one that hasn't started well after that is **over
 **Litter**: the litter in the globe. The box's own sensor says good / needs refill / empty.
 
 **Hopper**: the LitterHopper add-on that tops the litter up. It has no sensor: its level is
-an **estimate** from dispenses since it was assumed refilled (at the last drawer empty).
+an **estimate** from dispenses since it was assumed refilled (at the last drawer empty). It has
+**stalled** when many clean cycles pass with no dispense at all.
 
 **Feeder**: a Petlibro feeder with an RFID cat reader. Reports portions dispensed, the next
 meal, problems (blocked dispenser, food low, offline) and each cat's eating visits.

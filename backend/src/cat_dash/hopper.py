@@ -15,6 +15,9 @@ empty by then. So:
   recent stretches, so one missed refill can't skew it.
 - Now: 1 - (dispenses since the refill / capacity). A dry dispense since the refill means
   it's empty, whatever the count says.
+
+Separately, the hopper has stalled when STALLED_CYCLES clean cycles pass with no dispense at
+all, whatever the estimate says: a jam, a badly seated hopper or an empty one look the same.
 """
 
 from __future__ import annotations
@@ -32,6 +35,13 @@ DRY_BELOW = 64.0
 MERGE_WITHIN = timedelta(days=1)
 # How many recent stretches (refill to refill) to learn from.
 RECENT_STRETCHES = 5
+# Clean cycles without a dispense that count as a stall. Normally about 6 pass between
+# dispenses and at most 18; the two stalls of Dec 2026 ran to 33 and 45 (live LR4).
+STALLED_CYCLES = 20
+# A dispense is logged near the end of a clean cycle. The litter distance is compared between
+# the readings up to it and those from SETTLE after it, when the globe is back and still.
+SETTLE = timedelta(minutes=2)
+DISTANCE_WINDOW = timedelta(minutes=20)
 
 
 @dataclass(frozen=True)
@@ -50,6 +60,29 @@ def dispense_value(text: str) -> float | None:
     """The N of "Litter Dispensed: N", or None for any other event."""
     match = DISPENSED.match(text)
     return float(match.group(1)) if match else None
+
+
+def distances_around(
+    dispensed_at: datetime, readings: Sequence[tuple[datetime, float]]
+) -> tuple[float | None, float | None]:
+    """Litter distance (mm) before and after a dispense: the median of the readings on each
+    side, so one taken with a cat in the globe doesn't count for much. None without any."""
+    before = [
+        distance
+        for read_at, distance in readings
+        if dispensed_at - DISTANCE_WINDOW <= read_at < dispensed_at
+    ]
+    settled_at = dispensed_at + SETTLE
+    after = [
+        distance
+        for read_at, distance in readings
+        if settled_at <= read_at <= settled_at + DISTANCE_WINDOW
+    ]
+    return (median(before) if before else None, median(after) if after else None)
+
+
+def is_stalled(cycles_since_dispense: int) -> bool:
+    return cycles_since_dispense >= STALLED_CYCLES
 
 
 def refills(empties: Sequence[tuple[datetime, float]]) -> list[datetime]:

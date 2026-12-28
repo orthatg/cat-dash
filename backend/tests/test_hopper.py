@@ -1,6 +1,13 @@
 from datetime import UTC, datetime, timedelta
 
-from cat_dash.hopper import dispense_value, estimate, refills
+from cat_dash.hopper import (
+    STALLED_CYCLES,
+    dispense_value,
+    distances_around,
+    estimate,
+    is_stalled,
+    refills,
+)
 
 T0 = datetime(2026, 11, 1, tzinfo=UTC)
 
@@ -16,6 +23,26 @@ def spread(start: float, count: int, every: float = 0.5, value: float = 70) -> l
 def test_dispense_value():
     assert dispense_value("Litter Dispensed: 73") == 73
     assert dispense_value("Clean Cycles: 7407") is None
+
+
+def test_distances_around_a_dispense():
+    readings = [
+        (T0 - timedelta(minutes=30), 480),  # too early
+        (T0 - timedelta(minutes=12), 462),
+        (T0 - timedelta(minutes=9), 300),  # a cat in the globe
+        (T0 - timedelta(minutes=3), 462),
+        (T0 + timedelta(minutes=1), 400),  # still settling
+        (T0 + timedelta(minutes=5), 451),
+        (T0 + timedelta(minutes=30), 470),  # too late
+    ]
+    assert distances_around(T0, readings) == (462, 451)
+    assert distances_around(T0, []) == (None, None)
+
+
+def test_stalled_only_past_the_longest_normal_gap():
+    assert not is_stalled(18)  # the longest gap before the Dec 2026 stalls
+    assert not is_stalled(STALLED_CYCLES - 1)
+    assert is_stalled(STALLED_CYCLES)
 
 
 def test_second_empty_within_a_day_is_not_a_refill():

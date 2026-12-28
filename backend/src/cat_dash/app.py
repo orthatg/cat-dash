@@ -318,6 +318,12 @@ def create_app(
         require_litter_box(device_id)
         return await store.litter_snapshots(device_id, since(days))
 
+    @app.get("/api/litterbox/{device_id}/dispenses")
+    async def litter_dispenses(device_id: str, days: int = Query(30, ge=1, le=365)) -> list[dict]:
+        """Every hopper dispense: the box's own reading, and the litter height around it."""
+        require_litter_box(device_id)
+        return await store.litter_dispenses(device_id, since(days))
+
     @app.get("/api/litterbox/{device_id}/drawer")
     async def litter_drawer(device_id: str, days: int = Query(90, ge=1, le=3650)) -> dict:
         """Waste drawer tracking: when it was emptied, how full it got, and the level

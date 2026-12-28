@@ -29,6 +29,7 @@ export function defaults() {
       drawer: 42, // %
       emptiedDaysAgo: 2,
       hopper: 70, // estimated % left; 0 = ran dry
+      cyclesSinceDispense: 3, // clean cycles since the hopper last added litter
       litter: "OPTIMAL", // OPTIMAL | REFILL | EMPTY
       lastCat: "Zora",
       visitMinAgo: 55,
@@ -101,6 +102,13 @@ export const SCENARIOS = [
       config.box.hopper = 0;
       config.box.drawer = 89;
       config.box.emptiedDaysAgo = 4.6;
+    },
+  },
+  {
+    id: "hopper-stalled",
+    label: "Hopper stalled",
+    apply: (config) => {
+      config.box.cyclesSinceDispense = 33;
     },
   },
   {
@@ -324,6 +332,8 @@ export const store = {
 const iso = (ms) => new Date(ms).toISOString();
 const HOPPER_DISPENSES = 8; // a full hopper lasts about 8 top-ups (live LR4, Nov 2026)
 const DISPENSES_PER_DAY = 1.7;
+const CYCLES_PER_DAY = 10;
+const STALLED_CYCLES = 20; // as in backend/src/cat_dash/hopper.py
 
 export function statusJson(config = settings, now = Date.now()) {
   const reported = now - config.reportAgeMin * MIN;
@@ -368,6 +378,9 @@ export function statusJson(config = settings, now = Date.now()) {
       boxSettings.hopper > 0
         ? iso(now + (((boxSettings.hopper / 100) * HOPPER_DISPENSES) / DISPENSES_PER_DAY) * DAY)
         : null,
+    hopper_stalled: boxSettings.cyclesSinceDispense >= STALLED_CYCLES,
+    hopper_last_dispensed_at: iso(now - (boxSettings.cyclesSinceDispense / CYCLES_PER_DAY) * DAY),
+    hopper_cycles_since_dispense: boxSettings.cyclesSinceDispense,
     updated_at: iso(reported),
   };
   const feeders = Object.entries(config.feeders).map(([name, feederSettings], index) => {

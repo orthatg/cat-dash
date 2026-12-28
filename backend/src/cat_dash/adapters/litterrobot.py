@@ -26,7 +26,7 @@ from pylitterbot.utils import to_timestamp
 
 from ..cats import attribute
 from ..drawer import FillModel, detect_empties, fill_model, forecast
-from ..hopper import dispense_value
+from ..hopper import DISTANCE_WINDOW, SETTLE, dispense_value, distances_around, is_stalled
 from ..hopper import estimate as hopper_estimate
 from ..hub import Hub
 from ..models import CatProfile, LitterBoxStatus, LitterEvent
@@ -50,6 +50,8 @@ SNAPSHOT_MIN_INTERVAL = timedelta(minutes=10)
 AUTH_RETRY = timedelta(minutes=30)
 # After a pushed status change, wait a bit and then pull the new activity entries.
 SYNC_DELAY = timedelta(seconds=20)
+# A saved dispense is worked out again this long, as height readings after it come in.
+DISPENSE_UPDATE_FOR = timedelta(days=1)
 # Raw activity value carrying the drawer level after each cycle.
 DRAWER_LEVEL = "DFILevelPercent"
 
@@ -128,6 +130,14 @@ def _drawer_state(percent: float, full: bool) -> str:
     return "partial"
 
 
+def _litter_distance(data: dict) -> float | None:
+    """The raw litter sensor reading in mm. Mid-cycle the litter is moving, so no reading."""
+    distance = data.get("litterLevel")
+    if distance is None or data.get("robotStatus") == "ROBOT_CLEAN":
+        return None
+    return float(distance)
+
+
 def status_from_robot(robot: Any, now: datetime | None = None) -> LitterBoxStatus:
     """Map a pylitterbot LitterRobot4 to our model.
 
@@ -155,6 +165,7 @@ def status_from_robot(robot: Any, now: datetime | None = None) -> LitterBoxStatu
         waste_drawer_state=_drawer_state(percent, full),
         litter_level_percent=float(robot.litter_level) if robot.litter_level is not None else None,
         litter_level_state=data.get("litterLevelState"),
+        litter_distance_mm=_litter_distance(data),
         cat_weight_lbs=float(weight) if weight else None,
         lifetime_cycles=robot.cycle_count,
         sleeping=robot.is_sleeping,
@@ -360,7 +371,12 @@ class LitterRobotAdapter:
             _LOGGER.exception("Failed to process Litter-Robot update")
 
     def _maybe_snapshot(self, status: LitterBoxStatus) -> None:
-        values = (status.waste_drawer_percent, status.litter_level_percent, status.cat_weight_lbs)
+        values = (
+            status.waste_drawer_percent,
+            status.litter_level_percent,
+            status.litter_distance_mm,
+            status.cat_weight_lbs,
+        )
         previous = self._last_snapshot.get(status.device_id)
         if (
             previous
@@ -431,6 +447,7 @@ class LitterRobotAdapter:
                 added,
                 new_empties,
             )
+            await self._save_dispenses(device_id)
             empties = await self._store.drawer_empties(device_id)
             last_emptied = empties[-1][0] if empties else None
             if model := fill_model(empties):
@@ -450,20 +467,56 @@ class LitterRobotAdapter:
                     if last_emptied
                     else None
                 ),
-                **await self._hopper_fields(device_id, empties),
+                **await self._hopper_fields(device_id, empties, robot.is_hopper_removed),
             }
             self._insights[device_id] = await robot.get_insight(days=30)
             self._on_robot_update(robot)
 
-    async def _hopper_fields(
-        self, device_id: str, empties: list[tuple[datetime, float]]
-    ) -> dict[str, Any]:
+    async def _dispenses(self, device_id: str) -> list[tuple[datetime, float]]:
         rows = await self._store.litter_events_with_text(device_id, "Litter Dispensed")
-        dispenses = [(t, v) for t, text in rows if (v := dispense_value(text)) is not None]
+        return [
+            (dispensed_at, value)
+            for dispensed_at, text in rows
+            if (value := dispense_value(text)) is not None
+        ]
+
+    async def _save_dispenses(self, device_id: str) -> None:
+        """Save each dispense with the litter height around it (see hopper.distances_around)."""
+        saved = {
+            datetime.fromisoformat(row["timestamp"])
+            for row in await self._store.litter_dispenses(device_id)
+        }
+        update_from = datetime.now(UTC) - DISPENSE_UPDATE_FOR
+        for dispensed_at, reading in await self._dispenses(device_id):
+            if dispensed_at in saved and dispensed_at < update_from:
+                continue
+            distances = await self._store.litter_distances(
+                device_id,
+                dispensed_at - DISTANCE_WINDOW,
+                dispensed_at + SETTLE + DISTANCE_WINDOW,
+            )
+            before, after = distances_around(dispensed_at, distances)
+            await self._store.save_litter_dispense(device_id, dispensed_at, reading, before, after)
+
+    async def _hopper_fields(
+        self, device_id: str, empties: list[tuple[datetime, float]], hopper_removed: bool
+    ) -> dict[str, Any]:
+        dispenses = await self._dispenses(device_id)
+        fields: dict[str, Any] = {}
+        if dispenses and not hopper_removed:
+            last_dispensed_at = dispenses[-1][0]
+            cycles = await self._store.count_litter_events(
+                device_id, CLEAN_CYCLE_COMPLETE, after=last_dispensed_at
+            )
+            fields = {
+                "hopper_stalled": is_stalled(cycles),
+                "hopper_last_dispensed_at": last_dispensed_at,
+                "hopper_cycles_since_dispense": cycles,
+            }
         found = hopper_estimate(empties, dispenses, datetime.now(UTC))
         if found is None:
-            return {}
-        return {
+            return fields
+        return fields | {
             "hopper_percent": found.percent,
             "hopper_empty": found.empty,
             "hopper_refilled_at": found.refilled_at,
