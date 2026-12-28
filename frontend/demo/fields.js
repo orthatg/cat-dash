@@ -67,6 +67,15 @@ export function sections() {
         { path: "box.emptiedDaysAgo", label: "Emptied", type: "range", min: 0.1, max: 8, step: 0.1, unit: "days ago" },
         { path: "box.hopper", label: "Hopper (estimate)", type: "range", min: 0, max: 100, step: 5, unit: "%" },
         {
+          path: "box.cyclesSinceDispense",
+          label: "Last dispense",
+          type: "range",
+          min: 0,
+          max: 60,
+          step: 1,
+          unit: "cycles ago",
+        },
+        {
           path: "box.litter",
           label: "Litter",
           type: "select",

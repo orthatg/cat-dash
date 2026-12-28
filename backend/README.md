@@ -46,7 +46,8 @@ uv run pytest             # tests (no network)
 | `GET /api/litterbox/{id}/events?days=7` | Activity log (clean cycles, cat detected, weights...) |
 | `GET /api/litterbox/{id}/daily?days=30` | Clean cycles per day and cat weight |
 | `GET /api/litterbox/{id}/cats/daily?days=30` | Per cat per day: litter box visits and median weight (readings matched to Whisker pet profiles) |
-| `GET /api/litterbox/{id}/levels?days=7` | Waste drawer % and litter level % over time |
+| `GET /api/litterbox/{id}/levels?days=7` | Waste drawer %, litter level % and raw litter distance (mm; higher is less litter) over time |
+| `GET /api/litterbox/{id}/dispenses?days=30` | Each hopper dispense: the box's reading, litter distance before and after (mm), and the rise (`litter_added_mm`, an estimate) |
 | `GET /api/litterbox/{id}/drawer?days=90` | Waste drawer: last emptied, cycles since, every empty (inferred), averages, level history |
 | `GET /api/litterbox/{id}/insight` | Whisker's own 30-day cycle summary |
 | `GET /api/insights?days=30` | Per cat: time between litter box visits, and litter visits around meals vs. chance |

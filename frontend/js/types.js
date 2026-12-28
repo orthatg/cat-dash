@@ -36,6 +36,9 @@
  * @property {number | null} [hopper_dispenses_since_refill]
  * @property {number | null} [hopper_capacity_dispenses]
  * @property {string | null} [hopper_empty_at]
+ * @property {boolean | null} [hopper_stalled]
+ * @property {string | null} [hopper_last_dispensed_at]
+ * @property {number | null} [hopper_cycles_since_dispense]
  * @property {string} updated_at
  */
 

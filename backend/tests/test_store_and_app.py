@@ -1,3 +1,4 @@
+import sqlite3
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -55,6 +56,29 @@ async def test_store_dedupes_events(store):
     await store.add_litter_events(litter)
     assert len(await store.litter_events("1", now - timedelta(hours=1))) == 1
     assert await store.latest_litter_event("1") == now
+
+
+async def test_old_database_gains_litter_distance(tmp_path):
+    path = tmp_path / "old.sqlite3"
+    old = sqlite3.connect(path)
+    old.execute(
+        "CREATE TABLE litter_snapshots (device_id TEXT NOT NULL, ts TEXT NOT NULL,"
+        " waste_drawer_percent REAL, litter_level_percent REAL, cat_weight_lbs REAL,"
+        " PRIMARY KEY (device_id, ts))"
+    )
+    old.execute(
+        "INSERT INTO litter_snapshots VALUES ('box', '2026-10-01T00:00:00+00:00', 5, 90, 6)"
+    )
+    old.commit()
+    old.close()
+
+    Store(path).close()
+    store = Store(path)  # opening it again must not add the column twice
+    await store.add_litter_snapshot(hub_with_box(litter_distance_mm=452).litter_box("box"))
+    rows = await store.litter_snapshots("box", datetime(2026, 1, 1, tzinfo=UTC))
+    assert [row["litter_distance_mm"] for row in rows] == [None, 452]
+    assert [row["cat_weight_lbs"] for row in rows] == [6, None]
+    store.close()
 
 
 def test_settings_placeholders_mean_unconfigured(monkeypatch):

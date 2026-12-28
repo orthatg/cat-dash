@@ -29,6 +29,9 @@ class LitterBoxStatus(BaseModel):
     waste_drawer_state: str | None = None
     litter_level_percent: float | None
     litter_level_state: str | None = None
+    # Raw sensor reading: millimetres from the sensor down to the litter, so higher means
+    # less litter (about 441 full, 451 normal, 471 very low). None while the globe turns.
+    litter_distance_mm: float | None = None
     cat_weight_lbs: float | None
     lifetime_cycles: int | None = None
     sleeping: bool
@@ -54,6 +57,10 @@ class LitterBoxStatus(BaseModel):
     hopper_dispenses_since_refill: int | None = None
     hopper_capacity_dispenses: float | None = None
     hopper_empty_at: datetime | None = None
+    # Dispensing has stopped for far more clean cycles than usual (see cat_dash.hopper).
+    hopper_stalled: bool | None = None
+    hopper_last_dispensed_at: datetime | None = None
+    hopper_cycles_since_dispense: int | None = None
     updated_at: datetime
 
 

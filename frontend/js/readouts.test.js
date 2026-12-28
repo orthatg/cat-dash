@@ -6,6 +6,7 @@ import {
   CLEAN_WAIT_MIN,
   DRAWER_FULL_PERCENT,
   HOPPER_LOW_PERCENT,
+  litterProblems,
   STALE_MIN,
   cycleState,
   drawerLevel,
@@ -126,6 +127,12 @@ const expectations = {
     expect(titles(read)).toEqual(["Time to empty the drawer (89%)", "Hopper is likely out of litter"]);
     expect(read.litter.hopper).toMatchObject({ level: "empty", p: 0, text: "Hopper is likely out: refill it" });
     expect(read.litter.fill).toBe(0);
+  },
+  "hopper-stalled": (read) => {
+    expect(titles(read)).toEqual(["Hopper has stopped dispensing"]);
+    expect(read.attention.level).toBe("warning");
+    expect(read.attention.items[0].hint).toMatch(/^No litter added in 33 clean cycles \(last: /);
+    expect(read.litter.hopper?.text).toBe("Hopper isn't dispensing: check it");
   },
   "cleaning-now": (read) => {
     expect(read.attention.level).toBe("ok");
@@ -332,6 +339,17 @@ describe("litter and hopper", () => {
   });
   test("the robot's low reading wins over the hopper estimate", () => {
     expect(readLitter(makeBox({ litter_level_state: "REFILL", hopper_percent: 90 })).fill).toBe(0.3);
+  });
+  test("a stall replaces the hopper-empty item, but shows beside low litter", () => {
+    const stalled = { hopper_stalled: true, hopper_cycles_since_dispense: 20 };
+    const titlesOf = (/** @type {Partial<LitterBox>} */ over) =>
+      litterProblems(makeBox(over), NOW).map((item) => item.title);
+    expect(titlesOf({ ...stalled, hopper_empty: true })).toEqual(["Hopper has stopped dispensing"]);
+    expect(titlesOf({ ...stalled, litter_level_state: "REFILL" })).toEqual([
+      "Litter needs a refill",
+      "Hopper has stopped dispensing",
+    ]);
+    expect(titlesOf({ hopper_empty: true, litter_level_state: "REFILL" })).toEqual(["Litter needs a refill"]);
   });
   test("no estimate: drawn full, the tub carries the label", () => {
     expect(readLitter(makeBox())).toMatchObject({ fill: 1, hopper: null, tubLabel: "Litter level is good" });
