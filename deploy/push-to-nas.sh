@@ -15,15 +15,17 @@
 #             whichever volume has it, e.g. /volume1/docker/cat-dash
 #   NAS_URL   where the dashboard answers, default http://192.168.0.42:8000
 #
-# On the NAS this runs `sudo` in an interactive session, so you type your NAS password
-# once per deploy and nothing on the NAS needs changing. The project's .env and data/
-# are never touched.
+# The NAS password, for SSH and `sudo`, comes from the Mac's Keychain if you saved it there:
+#   security add-generic-password -U -s cat-dash-nas -a "$USER" -w
+# Otherwise you type it when asked. Nothing on the NAS needs changing, and the project's
+# .env and data/ are never touched.
 set -euo pipefail
 
 NAS_SSH="${NAS_SSH:-cat-dash-nas}"
 NAS_DIR="${NAS_DIR:-}"
 NAS_URL="${NAS_URL:-http://192.168.0.42:8000}"
 IMAGE="cat-dash:latest"
+KEYCHAIN_ITEM="cat-dash-nas"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_root"
@@ -39,6 +41,23 @@ cleanup() {
   rm -rf "$work_dir"
 }
 trap cleanup EXIT
+
+nas_password="$(security find-generic-password -s "$KEYCHAIN_ITEM" -w 2>/dev/null || true)"
+if [ -n "$nas_password" ]; then
+  # ssh runs this helper to get the password; the helper reads the Keychain, so the
+  # password is never written to disk or passed on a command line.
+  cat > "$work_dir/askpass" <<EOF
+#!/bin/sh
+case "\$1" in
+  *[Pp]assword*) exec security find-generic-password -s "$KEYCHAIN_ITEM" -w ;;
+  *) exit 1 ;;
+esac
+EOF
+  chmod 700 "$work_dir/askpass"
+  export SSH_ASKPASS="$work_dir/askpass" SSH_ASKPASS_REQUIRE=force
+  # One try: repeated wrong passwords can make DSM block this Mac.
+  ssh_options+=(-o NumberOfPasswordPrompts=1)
+fi
 
 command -v docker >/dev/null || { echo "docker not found: start OrbStack first." >&2; exit 1; }
 
@@ -98,29 +117,40 @@ if [ "$update_compose" = yes ]; then
   " < deploy/docker-compose.yml
 fi
 
-step "Loading it and recreating the container (sudo on the NAS asks for your password)"
 # DSM's sudo drops /usr/local/bin from PATH, so docker is called by its full path.
-nas -t "$NAS_SSH" "
+recreate="
   set -e
   docker_bin=\$(command -v docker || echo /usr/local/bin/docker)
   # Container Manager has the Compose plugin or, on older versions, docker-compose.
   if \"\$docker_bin\" compose version >/dev/null 2>&1; then
-    compose() { sudo \"\$docker_bin\" compose \"\$@\"; }
+    compose() { as_root \"\$docker_bin\" compose \"\$@\"; }
   else
     compose_bin=\$(command -v docker-compose || echo /usr/local/bin/docker-compose)
-    compose() { sudo \"\$compose_bin\" \"\$@\"; }
+    compose() { as_root \"\$compose_bin\" \"\$@\"; }
   fi
   cd '$NAS_DIR'
-  previous=\$(sudo \"\$docker_bin\" image inspect --format '{{.Id}}' '$IMAGE' 2>/dev/null || true)
-  sudo \"\$docker_bin\" load -i '$UPLOAD'
+  previous=\$(as_root \"\$docker_bin\" image inspect --format '{{.Id}}' '$IMAGE' 2>/dev/null || true)
+  as_root \"\$docker_bin\" load -i '$UPLOAD'
   rm -f '$UPLOAD'
   compose up -d
-  current=\$(sudo \"\$docker_bin\" image inspect --format '{{.Id}}' '$IMAGE')
+  current=\$(as_root \"\$docker_bin\" image inspect --format '{{.Id}}' '$IMAGE')
   if [ -n \"\$previous\" ] && [ \"\$previous\" != \"\$current\" ]; then
-    sudo \"\$docker_bin\" image rm \"\$previous\" >/dev/null 2>&1 && echo 'Removed the previous image.' \
+    as_root \"\$docker_bin\" image rm \"\$previous\" >/dev/null 2>&1 && echo 'Removed the previous image.' \
       || echo 'Left the previous image: still in use, or already gone.'
   fi
 "
+if [ -n "$nas_password" ]; then
+  step "Loading it and recreating the container"
+  printf '%s\n' "$nas_password" | nas "$NAS_SSH" "
+    IFS= read -r password
+    as_root() { printf '%s\n' \"\$password\" | sudo -S -p '' \"\$@\"; }
+    $recreate"
+else
+  step "Loading it and recreating the container (sudo on the NAS asks for your password)"
+  nas -t "$NAS_SSH" "
+    as_root() { sudo \"\$@\"; }
+    $recreate"
+fi
 
 step "Waiting for $NAS_URL/api/health"
 for _ in $(seq 1 30); do
