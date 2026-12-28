@@ -1,0 +1,18 @@
+# Only frontend/ and backend/ go into the image; keep secrets, data and build output out.
+**/.env
+**/.env.*
+**/data/
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.ruff_cache/
+**/node_modules/
+frontend/dist/
+**/.DS_Store
+.git/
+.github/
+.claude/
+docs/
+deploy/
+*.tar
+*.tar.gz
