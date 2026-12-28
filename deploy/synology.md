@@ -43,7 +43,7 @@ Upload two files into `docker/cat-dash`:
 - `deploy/docker-compose.yml`
 - `deploy/.env.example`, renamed to `.env`, with the logins and passwords filled in
 
-The folder then looks like this:
+The folder then looks like this (yours may be on another volume, such as `/volume3`):
 
 ```
 /volume1/docker/cat-dash/
@@ -84,7 +84,9 @@ deploy/push-to-nas.sh
 
 It builds the image and streams it to the NAS over SSH. Then it loads the image,
 recreates the container with `docker compose up -d`, removes the image it replaced, and
-waits for `/api/health`. `.env` and `data/` are kept. It deploys whatever is checked out,
+waits for `/api/health`. If the NAS's `docker-compose.yml` differs from the repo's, it shows
+the diff and asks before replacing it, keeping the old one as `docker-compose.yml.bak`. So
+edit the repo's copy, not the NAS's. `.env` and `data/` are never touched. It deploys whatever is checked out,
 and its build step names the commit and says if there are uncommitted changes.
 
 One-time setup:
@@ -102,11 +104,11 @@ One-time setup:
 3. **Optional, use a key instead of your password for SSH:** run
    `ssh-copy-id cat-dash-nas` once. DSM accepts keys after you turn on
    **User Home** (Control Panel → User & Group → Advanced). Without that, SSH asks for
-   your password at each of the script's three connections.
+   your password once per deploy.
 
 The script still asks for your NAS password once, for `sudo`. Docker on DSM only runs as
-root, and this way nothing on the NAS needs permanent changes. To use another host or
-folder, set `NAS_SSH`, `NAS_DIR` or `NAS_URL` (see the top of the script).
+root, and this way nothing on the NAS needs permanent changes. The script looks for
+`docker/cat-dash` on every volume. To use another host or folder, set `NAS_SSH`, `NAS_DIR` or `NAS_URL` (see the top of the script).
 
 ## Updating by hand
 
