@@ -80,7 +80,7 @@ async def test_petlibro_poll_updates_hub_and_store(tmp_path):
     assert (tmp_path / "token.txt").read_text() == "t"
     visits = await store.pet_visits("SN1", datetime(2000, 1, 1, tzinfo=UTC))
     assert [(v.pet_name, v.seconds) for v in visits] == [("Mochi", 70)]
-    cursor = await store.get_state("petlibro:SN1:records_until")
+    cursor = await store.get_state("petlibro:SN1:records_until_v2")
     assert cursor and datetime.fromisoformat(cursor) == datetime.fromtimestamp(now_ms / 1000, UTC)
 
     # Second poll starts from the cursor (minus overlap), not 30 days back.

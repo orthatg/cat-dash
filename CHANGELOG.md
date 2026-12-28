@@ -5,6 +5,13 @@ requests merged into `main` since the one before. Tags are `vYYYY.MM.DD`, the
 UTC date of the release, with `.2`, `.3` and so on for a second or third
 release on the same day.
 
+## v2026.12.21 (2026-12-21)
+
+- Gaps tile: drop the trailing period from the empty-state text ([#23](https://github.com/orthatg/cat-dash/pull/23))
+- Petlibro: ask for cat visits as well as feeds ([#24](https://github.com/orthatg/cat-dash/pull/24))
+
+**Full diff:** [v2026.12.15...v2026.12.21](https://github.com/orthatg/cat-dash/compare/v2026.12.15...v2026.12.21)
+
 ## v2026.12.15 (2026-12-15)
 
 - CI: backend, frontend and release-script checks on every PR ([#22](https://github.com/orthatg/cat-dash/pull/22))

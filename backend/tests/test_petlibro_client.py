@@ -1,5 +1,6 @@
 import hashlib
 import json
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -76,8 +77,6 @@ async def test_other_error_code_raises(client):
 
 @respx.mock
 async def test_records_between_pages_back_by_end_time(client, monkeypatch):
-    from datetime import UTC, datetime, timedelta
-
     from cat_dash.petlibro import client as client_mod
 
     monkeypatch.setattr(client_mod, "PAGE_SIZE", 2)
@@ -104,3 +103,14 @@ async def test_records_between_pages_back_by_end_time(client, monkeypatch):
     second_body = json.loads(route.calls[1].request.content)
     assert second_body["endTime"] == t0 - 1000 - 1
     assert second_body["size"] == 2
+
+
+@respx.mock
+async def test_work_records_asks_for_feeds_and_cat_visits(client):
+    # The API returns only the kinds named in `type`: without DETECTION_EVENT, no cat visits.
+    client.token = "abc"
+    route = respx.post(f"{BASE}/device/workRecord/list").mock(return_value=ok([]))
+    end = datetime(2026, 12, 21, tzinfo=UTC)
+    await client.work_records("SN1", end - timedelta(days=1), end)
+    body = json.loads(route.calls[0].request.content)
+    assert body["type"] == ["GRAIN_OUTPUT_SUCCESS", "DETECTION_EVENT"]
