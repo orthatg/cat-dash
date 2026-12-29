@@ -5,8 +5,10 @@ laser just measures the drawer. Its own DFINumberOfCycles counter does not reset
 when the drawer is emptied either (checked against a live LR4, 2026-11-20).
 
 What does work: the DFILevelPercent readings logged after each clean cycle climb
-as the drawer fills, then fall to 0 once it's emptied (the Whisker app shows
-"Empty"). Smaller dips (e.g. 92 -> 68, 81 -> 55) are sensor noise and are ignored.
+as the drawer fills, then fall to about 0 once it's emptied (the Whisker app shows
+"Empty"). The first reading afterwards can be higher, though (95 -> 7 on 2026-12-23,
+76 -> 14 on 2026-11-02). Smaller dips (e.g. 92 -> 68, 81 -> 55) are sensor noise and
+are ignored, and so is the fall after a one-off spike (5 -> 162 -> 14).
 """
 
 from __future__ import annotations
@@ -21,17 +23,30 @@ EMPTY_AT_OR_BELOW = 5.0
 # ...if the reading before it was at least this full.
 MIN_LEVEL_BEFORE = 30.0
 
+# A reading up to this also counts, if it is a big enough drop from both of the two
+# readings before it (both, so the fall after a one-off spike isn't an empty).
+NEARLY_EMPTY_AT_OR_BELOW = 20.0
+# The largest noise dip seen in Oct-Dec 2026 was 26 points; missed empties fell 62 and 82.
+MIN_DROP = 45.0
+
 
 def detect_empties(
     levels: Iterable[tuple[datetime, float]],
 ) -> list[tuple[datetime, float]]:
     """Return (emptied_at, level_before) for each empty, from (time, percent) readings."""
     empties: list[tuple[datetime, float]] = []
-    previous: float | None = None
-    for timestamp, percent in sorted(levels):
-        if previous is not None and percent <= EMPTY_AT_OR_BELOW and previous >= MIN_LEVEL_BEFORE:
+    ordered = sorted(levels)
+    for i in range(1, len(ordered)):
+        timestamp, percent = ordered[i]
+        previous = ordered[i - 1][1]
+        fell_to_empty = percent <= EMPTY_AT_OR_BELOW and previous >= MIN_LEVEL_BEFORE
+        fell_far = (
+            i >= 2
+            and percent <= NEARLY_EMPTY_AT_OR_BELOW
+            and min(previous, ordered[i - 2][1]) - percent >= MIN_DROP
+        )
+        if fell_to_empty or fell_far:
             empties.append((timestamp, previous))
-        previous = percent
     return empties
 
 
