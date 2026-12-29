@@ -39,7 +39,8 @@ Verified against a live LR4 on 2026-11-20. An anonymized response is in
 - **Drawer emptied** isn't logged and `DFINumberOfCycles` doesn't reset on emptying.
   Cat Dash reads the raw `DFILevelPercent` history (logged after each cycle; `pylitterbot`
   drops its value, so the GraphQL activity query is sent directly) and records an empty
-  when the level falls to 5% or less from at least 30% (`backend/src/cat_dash/drawer.py`).
+  when the level falls to 5% or less from at least 30%, or to 20% or less after dropping at
+  least 45 points below both readings before it (`backend/src/cat_dash/drawer.py`).
   Live: 6 empties in 30 days, about every 5.3 days or 52 cycles. Dips like 92→68 are ignored.
 - **Forecast:** each pair of consecutive empties is one fill cycle (0% to the level before
   emptying, over that many days). The median rate of the last 5 cycles (live: 18.8 %/day)
