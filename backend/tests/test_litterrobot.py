@@ -128,6 +128,8 @@ def test_detect_empties_ignores_noise():
     empties = detect_empties(levels)
     assert [(e[0] - t, e[1]) for e in empties] == [
         (timedelta(hours=2), 87.0),
+        # Not noise: the full history reads 87, 76, 14, 3, then climbs for three days.
+        (timedelta(hours=8), 76.0),
         (timedelta(hours=10), 82.0),
     ]
 

@@ -5,6 +5,14 @@ requests merged into `main` since the one before. Tags are `vYYYY.MM.DD`, the
 UTC date of the release, with `.2`, `.3` and so on for a second or third
 release on the same day.
 
+## v2026.12.28 (2026-12-28)
+
+- Warn when the litter hopper stalls; record litter height and dispenses ([#26](https://github.com/orthatg/cat-dash/pull/26))
+- Run Cat Dash on a Synology NAS, with one-command deploys ([#25](https://github.com/orthatg/cat-dash/pull/25))
+- NAS deploy: take the password from the Mac's Keychain ([#27](https://github.com/orthatg/cat-dash/pull/27))
+
+**Full diff:** [v2026.12.21...v2026.12.28](https://github.com/orthatg/cat-dash/compare/v2026.12.21...v2026.12.28)
+
 ## v2026.12.21 (2026-12-21)
 
 - Gaps tile: drop the trailing period from the empty-state text ([#23](https://github.com/orthatg/cat-dash/pull/23))
