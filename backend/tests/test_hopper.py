@@ -92,3 +92,14 @@ def test_one_missed_refill_does_not_skew_capacity():
     )
     found = estimate(empties, dispenses, days(25.1))
     assert found.capacity_dispenses == 8
+
+
+def test_count_running_out_is_not_empty_until_a_dry_dispense():
+    # Dec 2026: capacity 5, a fifth dispense since the refill, and it still read 75.
+    empties = [(days(0), 80), (days(5), 80), (days(10), 80)]
+    dispenses = spread(0, 5) + spread(5, 5) + spread(10, 5, value=75)
+    found = estimate(empties, dispenses, days(13))
+    assert found.percent == 0 and not found.empty and found.empty_at is None
+
+    dry = estimate(empties, [*dispenses, (days(13), 57)], days(13.1))
+    assert dry.percent == 0 and dry.empty

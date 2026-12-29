@@ -19,6 +19,8 @@ export const CLEAN_OVERDUE_MIN = 20;
 export const DRAWER_FULL_PERCENT = 95;
 /** The hopper estimate counts as low at or under this. */
 export const HOPPER_LOW_PERCENT = 25;
+/** The least the hopper is drawn at until a dispense shows it's out. */
+const NEARLY_EMPTY_FILL = 0.05;
 /** Device reports older than this are shown as stale. */
 export const STALE_MIN = 30;
 
@@ -252,7 +254,7 @@ export function litterProblems(/** @type {LitterBox} */ box, now = Date.now()) {
       "warning",
       "litter",
       "Hopper is likely out of litter",
-      "Refill it. This is an estimate from the robot's top-ups; the hopper has no sensor.",
+      "Refill it. A top-up since the last refill read low, which usually means the hopper has run out.",
     );
   return out;
 }
@@ -456,21 +458,29 @@ function readHopper(/** @type {LitterBox} */ box, now = Date.now()) {
   const empty = !!box.hopper_empty;
   const out = toDate(box.hopper_empty_at);
   const level = empty ? "empty" : pct <= HOPPER_LOW_PERCENT ? "low" : "ok";
+  // The usual number of dispenses is used up, but none has read low yet.
+  const nearlyEmpty = !empty && pct <= 0;
   const text = box.hopper_stalled
     ? "Hopper isn't dispensing: check it"
     : empty
       ? "Hopper is likely out: refill it"
-      : `Hopper ~${number(pct)}%${out ? ` · lasts to ${lowerDay(dayClock(out, now))}` : ""}`;
+      : nearlyEmpty
+        ? "Hopper is nearly empty"
+        : `Hopper ~${number(pct)}%${out ? ` · lasts to ${lowerDay(dayClock(out, now))}` : ""}`;
   const refilled = toDate(box.hopper_refilled_at);
   const why = `Estimate: the hopper has no sensor. Assumes it was refilled when the drawer was last emptied${
     refilled ? ` (${dayClock(refilled, now)})` : ""
   }; ${box.hopper_dispenses_since_refill ?? 0} of about ${number(box.hopper_capacity_dispenses)} dispenses used since.`;
   return {
     level,
-    p: empty ? 0 : pct / 100,
+    p: empty ? 0 : Math.max(NEARLY_EMPTY_FILL, pct / 100),
     text,
     why,
-    label: empty ? "Litter hopper is likely empty (estimate)" : `Litter hopper about ${number(pct)}% full (estimate)`,
+    label: empty
+      ? "Litter hopper is likely empty (estimate)"
+      : nearlyEmpty
+        ? "Litter hopper is nearly empty (estimate)"
+        : `Litter hopper about ${number(pct)}% full (estimate)`,
   };
 }
 

@@ -13,8 +13,9 @@ empty by then. So:
   before (a second emptying hours later is not a second refill; seen 2026-11-21).
 - The hopper holds about as many dispenses as a refill usually lasts: the median of the
   recent stretches, so one missed refill can't skew it.
-- Now: 1 - (dispenses since the refill / capacity). A dry dispense since the refill means
-  it's empty, whatever the count says.
+- Now: 1 - (dispenses since the refill / capacity). Only a dry dispense since the refill means
+  it's empty, whatever the count says: the capacity is a guess, so a count that has run out
+  (0 %) just means nearly empty.
 
 Separately, the hopper has stalled when STALLED_CYCLES clean cycles pass with no dispense at
 all, whatever the estimate says: a jam, a badly seated hopper or an empty one look the same.
@@ -46,7 +47,7 @@ DISTANCE_WINDOW = timedelta(minutes=20)
 
 @dataclass(frozen=True)
 class HopperEstimate:
-    percent: float  # 0..100
+    percent: float  # 0..100, by count; 0 without `empty` means nearly empty
     empty: bool  # a dry dispense since the last refill: it's out
     refilled_at: datetime
     dispenses_since_refill: int
@@ -145,7 +146,7 @@ def estimate(
         empty_at = now
     return HopperEstimate(
         percent=percent,
-        empty=empty or left == 0,
+        empty=empty,
         refilled_at=refilled_at,
         dispenses_since_refill=len(since),
         capacity_dispenses=capacity,

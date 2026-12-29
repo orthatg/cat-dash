@@ -355,6 +355,13 @@ describe("litter and hopper", () => {
   test("the robot's low reading wins over the hopper estimate", () => {
     expect(readLitter(makeBox({ litter_level_state: "REFILL", hopper_percent: 90 })).fill).toBe(0.3);
   });
+  test("a used-up count says nearly empty, and only a low reading raises the alert", () => {
+    const usedUp = makeBox({ hopper_percent: 0, hopper_empty: false });
+    expect(litterProblems(usedUp, NOW)).toEqual([]);
+    expect(readLitter(usedUp).hopper).toMatchObject({ level: "low", p: 0.05, text: "Hopper is nearly empty" });
+    const ranDry = makeBox({ hopper_percent: 0, hopper_empty: true });
+    expect(litterProblems(ranDry, NOW).map((item) => item.title)).toEqual(["Hopper is likely out of litter"]);
+  });
   test("a stall replaces the hopper-empty item, but shows beside low litter", () => {
     const stalled = { hopper_stalled: true, hopper_cycles_since_dispense: 20 };
     const titlesOf = (/** @type {Partial<LitterBox>} */ over) =>
