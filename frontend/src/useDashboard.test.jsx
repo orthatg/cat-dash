@@ -41,6 +41,7 @@ const historyFor = (days) => ({
       daily: [],
       drawer: { levels: [], emptied: [] },
       cats: [{ date: "2026-11-01", cat: "Zora", visits: 4 }],
+      properties: {},
     },
   ],
   feeds: [{ feeder, daily: [], visits: [{ date: "2026-11-01", pet_name: "Maui", visits: 2, eating_seconds: 600 }] }],

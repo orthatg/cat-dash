@@ -66,6 +66,7 @@ const history = {
       daily: [],
       drawer: { levels: [], emptied: [] },
       cats: [{ date: "2026-11-01", cat: "Zora", visits: 4, weight_lbs: 5 }],
+      properties: {},
     },
   ],
   feeds: [

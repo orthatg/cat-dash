@@ -318,6 +318,25 @@ export const CatCard = cardMemo(function CatCard({ cat, color }) {
   );
 });
 
+// ---------- raw sensor values ----------
+
+/** `rows` from readProperties. */
+export const PropertiesCard = cardMemo(function PropertiesCard({ title, rows }) {
+  return (
+    <section className="card card-properties" aria-label={title}>
+      <CardHead icon="litter" label={title} />
+      <dl className="properties">
+        {rows.map((row) => (
+          <div key={row.name} className="property">
+            <dt>{row.name}</dt>
+            <dd>{row.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+});
+
 // ---------- pattern tiles (inside History) ----------
 
 /** One cat's mini chart. `options` gives columnChart its options beyond the data. */

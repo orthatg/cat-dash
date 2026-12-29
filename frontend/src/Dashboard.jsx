@@ -13,7 +13,9 @@ import {
   GapsTile,
   LitterCard,
   MealsTile,
+  PropertiesCard,
 } from "./Cards.jsx";
+import { PropertyCharts } from "./PropertyCharts.jsx";
 import { historyCharts } from "./historyCharts.js";
 import { ImperativeNode, Pictogram } from "./ui.jsx";
 import { RANGES, useDashboard } from "./useDashboard.js";
@@ -59,7 +61,7 @@ function HistoryError({ stale, onRetry }) {
 
 function History({ dash, readouts }) {
   const { history, days, setDays, historyLoading, historyFailed, refresh, catColors, feederColors, feederCats } = dash;
-  const { facts, gaps, meals } = readouts;
+  const { facts, gaps, meals, properties } = readouts;
   const builders = useMemo(
     () =>
       history
@@ -105,7 +107,17 @@ function History({ dash, readouts }) {
         {builders.map((builder) => (
           <ImperativeNode key={builder.key} build={builder.build} />
         ))}
+        {history && <PropertyCharts litter={history.litter} days={days} />}
       </div>
+      {properties
+        .filter((box) => box.rows.length)
+        .map((box) => (
+          <PropertiesCard
+            key={box.id}
+            title={properties.length > 1 ? `${box.name} sensor values` : "Litter box sensor values"}
+            rows={box.rows}
+          />
+        ))}
     </details>
   );
 }

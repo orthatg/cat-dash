@@ -318,6 +318,15 @@ def create_app(
         require_litter_box(device_id)
         return await store.litter_snapshots(device_id, since(days))
 
+    @app.get("/api/litterbox/{device_id}/properties")
+    async def litter_properties(
+        device_id: str, days: int = Query(7, ge=1, le=365)
+    ) -> dict[str, list[dict]]:
+        """Changes of every litter, DFI and dirty API property, by its API name. The first
+        entry is the value at the start of the range, so it can be older than the range."""
+        require_litter_box(device_id)
+        return await store.box_property_changes(device_id, since(days))
+
     @app.get("/api/litterbox/{device_id}/dispenses")
     async def litter_dispenses(device_id: str, days: int = Query(30, ge=1, le=365)) -> list[dict]:
         """Every hopper dispense: the box's own reading, and the litter height around it."""

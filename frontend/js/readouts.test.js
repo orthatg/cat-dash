@@ -17,6 +17,7 @@ import {
   readErrors,
   readGaps,
   readLitter,
+  readProperties,
   readMeals,
   readPatterns,
   readUpdated,
@@ -326,6 +327,20 @@ describe("waste drawer", () => {
       NOW,
     ).items;
     expect(items.map((item) => item.title)).toEqual(["Waste drawer is almost full"]);
+  });
+});
+
+describe("raw API properties", () => {
+  test("only the chosen ones, in order, with a dash for nothing", () => {
+    const box = makeBox({
+      api_properties: { DFILevelMM: null, isLaserDirty: false, litterLevelState: "OPTIMAL", litterLevel: 450 },
+    });
+    expect(readProperties(box)).toEqual([
+      { name: "litterLevel", value: "450" },
+      { name: "litterLevelState", value: "OPTIMAL" },
+      { name: "DFILevelMM", value: "—" },
+    ]);
+    expect(readProperties(makeBox())).toEqual([]);
   });
 });
 

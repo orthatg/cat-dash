@@ -114,3 +114,15 @@ export function historyKey(status) {
     status.feeders.map((feeder) => [feeder.last_feed_at, feeder.today_eat_count]),
   ]);
 }
+
+/**
+ * A numeric property's changes as chart points, oldest first. A change from before `start` (ms)
+ * is the value the range begins with, so it moves to `start`.
+ * @param {import("./dataSource.js").PropertyChanges[string] | undefined} changes
+ * @param {number} start
+ */
+export function propertyPoints(changes, start) {
+  return (changes ?? []).flatMap(({ timestamp, value }) =>
+    typeof value === "number" ? [{ time: Math.max(start, Date.parse(timestamp)), value }] : [],
+  );
+}

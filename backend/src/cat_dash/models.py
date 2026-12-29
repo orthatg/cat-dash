@@ -14,6 +14,10 @@ class CatProfile(BaseModel):
     weight_lbs: float
 
 
+# A value exactly as the vendor's API sends it.
+ApiValue = bool | int | float | str | None
+
+
 class LitterBoxStatus(BaseModel):
     device_id: str
     name: str
@@ -61,6 +65,8 @@ class LitterBoxStatus(BaseModel):
     hopper_stalled: bool | None = None
     hopper_last_dispensed_at: datetime | None = None
     hopper_cycles_since_dispense: int | None = None
+    # Every API property about litter, DFI (the waste drawer) or dirt, by its API name.
+    api_properties: dict[str, ApiValue] = Field(default_factory=dict)
     updated_at: datetime
 
 

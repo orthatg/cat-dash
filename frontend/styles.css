@@ -930,6 +930,45 @@ main {
   }
 }
 
+/* ---------- raw sensor values ---------- */
+.card-properties {
+  background: var(--page);
+  padding: 16px 18px;
+  border-radius: 22px;
+  margin-bottom: 20px;
+}
+.properties {
+  display: grid;
+  gap: 0 32px;
+  margin: 12px 0 0;
+}
+/* Four values: 1, 2 or 4 columns, never 3 + 1. */
+@media (min-width: 641px) {
+  .properties {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (min-width: 988px) {
+  .properties {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+.property {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 0;
+  font-size: 14px;
+}
+.property dt {
+  color: var(--ink-3);
+}
+.property dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------- History (collapsed) ---------- */
 .more {
   background: var(--card);

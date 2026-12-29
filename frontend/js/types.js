@@ -39,6 +39,8 @@
  * @property {boolean | null} [hopper_stalled]
  * @property {string | null} [hopper_last_dispensed_at]
  * @property {number | null} [hopper_cycles_since_dispense]
+ * @property {Record<string, string | number | boolean | null>} [api_properties] every litter, DFI
+ *   and dirty property, by its API name
  * @property {string} updated_at
  */
 
