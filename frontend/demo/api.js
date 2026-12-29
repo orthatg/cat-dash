@@ -153,6 +153,8 @@ export const api = {
       (snap) => withTodayLitter(lastDays(snap.litter_cats_daily, days)),
       () => history.litterCatsDaily(days),
     ),
+  // Not in the snapshot, so always generated.
+  litterProperties: (id, days) => reply(() => history.litterProperties(days, store.get())),
   feederDaily: (id, days) =>
     fromHistory(
       (snap) => lastDays(snapFeeder(snap, id).daily, days),

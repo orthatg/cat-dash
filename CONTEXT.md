@@ -16,6 +16,10 @@ last visit (`CLEAN_WAIT_MIN`); one that hasn't started well after that is **over
 
 **Litter**: the litter in the globe. The box's own sensor says good / needs refill / empty.
 
+**API properties**: every litter, DFI (the drawer sensor) and dirty value Whisker sends, kept
+under its API name. Saved on each change; History shows a few, unchanged. The meaning of some
+is unknown.
+
 **Hopper**: the LitterHopper add-on that tops the litter up. It has no sensor: its level is
 an **estimate** from dispenses since it was assumed refilled (at the last drawer empty). It has
 **stalled** when many clean cycles pass with no dispense at all.

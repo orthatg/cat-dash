@@ -33,6 +33,7 @@ export const api = {
   litterDaily: (id, days) => get(`/api/litterbox/${enc(id)}/daily?days=${days}`),
   litterDrawer: (id, days) => get(`/api/litterbox/${enc(id)}/drawer?days=${days}`),
   litterCatsDaily: (id, days) => get(`/api/litterbox/${enc(id)}/cats/daily?days=${days}`),
+  litterProperties: (id, days) => get(`/api/litterbox/${enc(id)}/properties?days=${days}`),
   feederDaily: (id, days) => get(`/api/feeder/${enc(id)}/daily?days=${days}`),
   insights: (days) => get(`/api/insights?days=${days}`),
   // The robot allows one local connection and answers slowly (up to ~15 s): not on the SSE stream.

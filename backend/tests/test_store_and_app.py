@@ -300,3 +300,34 @@ def test_dashboard_served_with_no_cache(store, tmp_path):
         assert page.status_code == 200 and "Cat Dash" in page.text
         assert page.headers["cache-control"] == "no-cache"
         assert "cache-control" not in client.get("/api/health").headers
+
+
+async def test_property_history_starts_with_the_value_in_force(store):
+    now = datetime.now(UTC)
+    for days_ago, value in ((30, 1), (10, 2), (3, 3)):
+        await store.add_box_properties(
+            "box", now - timedelta(days=days_ago), {"DFITriggerCount": value}
+        )
+    app = create_app(
+        Settings(_env_file=None, timezone="UTC"), store=store, hub=hub_with_box(), adapters=[]
+    )
+    with TestClient(app) as client:
+        changes = client.get("/api/litterbox/box/properties?days=7").json()
+        assert [change["value"] for change in changes["DFITriggerCount"]] == [2, 3]
+        assert client.get("/api/litterbox/nope/properties").status_code == 404
+
+
+async def test_litter_level_history_starts_from_the_snapshots(tmp_path):
+    path = tmp_path / "history.sqlite3"
+    start = datetime(2026, 12, 28, tzinfo=UTC)
+    store = Store(path)
+    for hour, distance in enumerate((448, 448, None, 450, 448)):
+        box = hub_with_box(litter_distance_mm=distance, updated_at=start + timedelta(hours=hour))
+        await store.add_litter_snapshot(box.litter_box("box"))
+    store.close()
+
+    Store(path).close()
+    store = Store(path)  # opening it again must not copy twice
+    changes = await store.box_property_changes("box", start)
+    assert [change["value"] for change in changes["litterLevel"]] == [448, 450, 448]
+    store.close()

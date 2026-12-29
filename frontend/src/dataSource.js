@@ -13,9 +13,15 @@ import { createContext, createElement, useContext } from "react";
 /** @typedef {"live" | "connecting" | "down"} LiveState */
 
 /**
+ * Changes of each raw API property, oldest first, by API name. The first can be older than the
+ * range: the value at its start.
+ * @typedef {Record<string, { timestamp: string, value: string | number | boolean | null }[]>} PropertyChanges
+ */
+
+/**
  * History for one range: per litter box and per feeder, plus the insights.
  * @typedef {object} History
- * @property {{ box: LitterBox, daily: any[], drawer: any, cats: any[] }[]} litter
+ * @property {{ box: LitterBox, daily: any[], drawer: any, cats: any[], properties: PropertyChanges }[]} litter
  * @property {{ feeder: Feeder, daily: any[], visits: any[] }[]} feeds
  * @property {any} insights
  */
@@ -36,6 +42,7 @@ import { createContext, createElement, useContext } from "react";
  * @property {(id: string, days: number) => Promise<any[]>} litterDaily
  * @property {(id: string, days: number) => Promise<any>} litterDrawer
  * @property {(id: string, days: number) => Promise<any[]>} litterCatsDaily
+ * @property {(id: string, days: number) => Promise<PropertyChanges>} litterProperties
  * @property {(id: string, days: number) => Promise<any[]>} feederDaily
  * @property {(id: string, days: number) => Promise<any[]>} feederVisitsDaily
  * @property {(days: number) => Promise<any>} insights
@@ -55,12 +62,13 @@ export async function fetchHistory(api, status, days) {
   const [litter, feeds, insights] = await Promise.all([
     Promise.all(
       boxes.map(async (box) => {
-        const [daily, drawer, cats] = await Promise.all([
+        const [daily, drawer, cats, properties] = await Promise.all([
           api.litterDaily(box.device_id, days),
           api.litterDrawer(box.device_id, days),
           api.litterCatsDaily(box.device_id, days),
+          api.litterProperties(box.device_id, days),
         ]);
-        return { box, daily, drawer, cats };
+        return { box, daily, drawer, cats, properties };
       }),
     ),
     Promise.all(

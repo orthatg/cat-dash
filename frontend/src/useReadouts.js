@@ -14,6 +14,7 @@ import {
   readLitter,
   readMeals,
   readPatterns,
+  readProperties,
 } from "../js/readouts.js";
 import { byName } from "./dataSource.js";
 
@@ -31,6 +32,10 @@ export function useReadouts({ status, roomba, now, feederCats, catStats, history
     () => boxes.map((box) => ({ id: box.device_id, drawer: readDrawer(box, now), litter: readLitter(box, now) })),
     [boxes, now],
   );
+  const properties = useMemo(
+    () => boxes.map((box) => ({ id: box.device_id, name: box.name, rows: readProperties(box) })),
+    [boxes],
+  );
   const cleaning = useMemo(() => readCleaning(boxes[0] || null, roomba, now), [boxes, roomba, now]);
   const cats = useMemo(
     () => (status ? readCats({ boxes, feeders, feederCats, catStats }) : []),
@@ -41,5 +46,5 @@ export function useReadouts({ status, roomba, now, feederCats, catStats, history
   const gaps = useMemo(() => (history ? readGaps(history.insights.cats) : []), [history]);
   const meals = useMemo(() => (history ? readMeals(history.insights.cats) : []), [history]);
 
-  return { attention, errors, litterBoxes, cleaning, cats, facts, gaps, meals };
+  return { attention, errors, litterBoxes, properties, cleaning, cats, facts, gaps, meals };
 }

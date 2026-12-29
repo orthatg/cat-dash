@@ -522,6 +522,21 @@ export function readLitter(/** @type {LitterBox} */ box, now = Date.now()) {
  * @property {string | null} [cat] the cat in the row's picture
  */
 
+/** The raw API properties History shows, in this order. The backend saves more than these. */
+const SHOWN_PROPERTIES = ["litterLevel", "optimalLitterLevel", "litterLevelState", "DFILevelMM"];
+
+/**
+ * The litter box's raw sensor values. Names stay as the API has them.
+ * @returns {{ name: string, value: string }[]}
+ */
+export function readProperties(/** @type {LitterBox} */ box) {
+  const properties = box.api_properties || {};
+  return SHOWN_PROPERTIES.filter((name) => name in properties).map((name) => ({
+    name,
+    value: String(properties[name] ?? "—"),
+  }));
+}
+
 /** @returns {CleaningRow} */
 function readBoxRow(/** @type {LitterBox} */ box, now = Date.now()) {
   const cycle = cycleState(box, now);

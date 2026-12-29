@@ -103,9 +103,21 @@ function yAxis(svg, scale, left, width, y, format) {
   );
 }
 
-function leftMargin(scale, format) {
+export function leftMargin(scale, format) {
   const longest = Math.max(...scale.ticks.map((tick) => format(tick).length));
   return Math.max(28, longest * 6.5 + 12);
+}
+
+/** The local midnights to label on a time axis from `start` to `end` (ms), `plotW` px wide. */
+export function dayTicks(start, end, plotW) {
+  const spanDays = (end - start) / 86_400_000;
+  const stepDays = Math.max(1, Math.ceil(spanDays / Math.max(2, Math.floor(plotW / 64))));
+  const first = new Date(start);
+  const offset = (midnight) => ((midnight.getTime() - start) / Math.max(1, end - start)) * plotW;
+  return Array.from(
+    { length: Math.floor(spanDays / stepDays) + 2 },
+    (_, index) => new Date(first.getFullYear(), first.getMonth(), first.getDate() + 1 + index * stepDays),
+  ).filter((midnight) => offset(midnight) >= 22 && plotW - offset(midnight) >= 18); // clear of the y labels / edge
 }
 
 function roundedTop(x, y, w, hgt) {
@@ -266,22 +278,12 @@ export function lineChart(el, opts) {
   yAxis(svg, scale, left, plotW, y, format);
 
   // x ticks at local midnights
-  const spanDays = (d1 - d0) / 86_400_000;
-  const stepDays = Math.max(1, Math.ceil(spanDays / Math.max(2, Math.floor(plotW / 64))));
-  const start = new Date(d0);
-  const midnights = Array.from(
-    { length: Math.floor((d1 - d0) / 86_400_000 / stepDays) + 2 },
-    (_, index) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1 + index * stepDays),
-  );
   svg.append(
-    ...midnights
-      .filter((midnight) => midnight.getTime() <= d1)
-      .filter((midnight) => x(midnight) - left >= 22 && left + plotW - x(midnight) >= 18) // clear of the y labels / edge
-      .map((midnight) =>
-        text(x(midnight), TOP + PLOT_H + 15, midnight.toLocaleDateString([], { month: "short", day: "numeric" }), {
-          "text-anchor": "middle",
-        }),
-      ),
+    ...dayTicks(d0, d1, plotW).map((midnight) =>
+      text(x(midnight), TOP + PLOT_H + 15, midnight.toLocaleDateString([], { month: "short", day: "numeric" }), {
+        "text-anchor": "middle",
+      }),
+    ),
   );
 
   svg.append(

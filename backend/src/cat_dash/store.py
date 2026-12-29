@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import sqlite3
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .models import FeedEvent, LitterBoxStatus, LitterEvent, PetVisit
+from .models import ApiValue, FeedEvent, LitterBoxStatus, LitterEvent, PetVisit
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS litter_events (
@@ -64,6 +65,13 @@ CREATE TABLE IF NOT EXISTS litter_dispenses (
     distance_after_mm REAL,
     PRIMARY KEY (device_id, ts)
 );
+CREATE TABLE IF NOT EXISTS litter_box_properties (
+    device_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    ts TEXT NOT NULL,
+    value TEXT NOT NULL,
+    PRIMARY KEY (device_id, name, ts)
+);
 CREATE TABLE IF NOT EXISTS sync_state (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -90,6 +98,7 @@ class Store:
         self._conn = sqlite3.connect(str(path), check_same_thread=False)
         self._conn.executescript(_SCHEMA)
         self._add_missing_columns()
+        self._start_litter_level_history()
         self._lock = asyncio.Lock()
 
     def _add_missing_columns(self) -> None:
@@ -100,6 +109,20 @@ class Store:
                 self._conn.execute(
                     "ALTER TABLE litter_snapshots ADD COLUMN litter_distance_mm REAL"
                 )
+
+    def _start_litter_level_history(self) -> None:
+        """Before litterLevel was saved as a property, the snapshots already held it. Copy its
+        changes over once, so its history doesn't start from nothing."""
+        with self._conn:
+            self._conn.execute(
+                "INSERT INTO litter_box_properties (device_id, name, ts, value)"
+                " SELECT device_id, 'litterLevel', ts, CAST(litter_distance_mm AS TEXT) FROM ("
+                "  SELECT device_id, ts, litter_distance_mm, LAG(litter_distance_mm)"
+                "   OVER (PARTITION BY device_id ORDER BY ts) AS previous"
+                "  FROM litter_snapshots WHERE litter_distance_mm IS NOT NULL)"
+                " WHERE previous IS NOT litter_distance_mm AND NOT EXISTS"
+                "  (SELECT 1 FROM litter_box_properties WHERE name = 'litterLevel')"
+            )
 
     async def _run(self, fn, *args):
         async with self._lock:
@@ -203,6 +226,54 @@ class Store:
             ).fetchall()
 
         return [(_dt(row[0]), row[1]) for row in await self._run(read)]
+
+    # --- raw API properties (one row per change, value as JSON) ---
+    async def add_box_properties(
+        self, device_id: str, changed_at: datetime, changes: dict[str, ApiValue]
+    ) -> None:
+        rows = [
+            (device_id, name, _ts(changed_at), json.dumps(value)) for name, value in changes.items()
+        ]
+
+        def write() -> None:
+            with self._conn:
+                self._conn.executemany(
+                    "INSERT OR REPLACE INTO litter_box_properties VALUES (?, ?, ?, ?)", rows
+                )
+
+        await self._run(write)
+
+    async def latest_box_properties(self, device_id: str) -> dict[str, ApiValue]:
+        def read():
+            # SQLite takes `value` from the row that has the MAX(ts).
+            return self._conn.execute(
+                "SELECT name, value, MAX(ts) FROM litter_box_properties"
+                " WHERE device_id = ? GROUP BY name",
+                (device_id,),
+            ).fetchall()
+
+        return {row[0]: json.loads(row[1]) for row in await self._run(read)}
+
+    async def box_property_changes(self, device_id: str, since: datetime) -> dict[str, list[dict]]:
+        """Each property's changes, oldest first. The first entry may be older than `since`:
+        it is the value the property still had at that time."""
+
+        def read():
+            return self._conn.execute(
+                "SELECT name, ts, value FROM litter_box_properties AS saved"
+                " WHERE device_id = ? AND ts >= COALESCE("
+                "  (SELECT MAX(ts) FROM litter_box_properties"
+                "   WHERE device_id = saved.device_id AND name = saved.name AND ts <= ?), '')"
+                " ORDER BY name, ts",
+                (device_id, _ts(since)),
+            ).fetchall()
+
+        changes: dict[str, list[dict]] = {}
+        for name, timestamp, value in await self._run(read):
+            changes.setdefault(name, []).append(
+                {"timestamp": timestamp, "value": json.loads(value)}
+            )
+        return changes
 
     # --- hopper dispenses ---
     async def save_litter_dispense(

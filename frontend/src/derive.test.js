@@ -1,6 +1,6 @@
 // @ts-check
 import { describe, expect, test } from "vitest";
-import { assignColors, catStatsOf, dayList, feederCatsOf } from "./derive.js";
+import { assignColors, catStatsOf, dayList, feederCatsOf, propertyPoints } from "./derive.js";
 
 const NOW = new Date(2026, 10, 30, 14, 0).getTime();
 
@@ -65,4 +65,20 @@ describe("derive", () => {
       Zora: { usualEatMin: 5 },
     });
   });
+});
+
+describe("propertyPoints", () => {
+  const start = Date.parse("2026-12-20T00:00:00Z");
+  test("the value from before the range starts it, and gaps in the readings are dropped", () => {
+    const changes = [
+      { timestamp: "2026-12-01T00:00:00Z", value: 448 },
+      { timestamp: "2026-12-21T00:00:00Z", value: null },
+      { timestamp: "2026-12-22T00:00:00Z", value: 451 },
+    ];
+    expect(propertyPoints(changes, start)).toEqual([
+      { time: start, value: 448 },
+      { time: Date.parse("2026-12-22T00:00:00Z"), value: 451 },
+    ]);
+  });
+  test("no changes, no points", () => expect(propertyPoints(undefined, start)).toEqual([]));
 });

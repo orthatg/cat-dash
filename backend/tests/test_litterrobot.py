@@ -1,3 +1,4 @@
+import asyncio
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -272,3 +273,48 @@ async def test_sync_saves_how_much_each_dispense_added(tmp_path):
     await adapter.sync_history()
     [saved] = await store.litter_dispenses("abc123unitid")
     assert (saved["distance_after_mm"], saved["litter_added_mm"]) == (452, 8)
+
+
+def test_status_carries_every_litter_dfi_and_dirty_property():
+    properties = status_from_robot(real_robot(), now=NOW).api_properties
+    assert properties == {
+        "DFIFullCounter": 0,
+        "DFILevelMM": 75,
+        "DFILevelPercent": 0,
+        "DFINumberOfCycles": 17,
+        "DFITriggerCount": 0,
+        "isDFIFull": False,
+        "isDFIPartialFull": True,
+        "isDFIResetPending": False,
+        "isLaserDirty": False,
+        "litterLevel": 450,
+        "litterLevelPercentage": 0.9,
+        "litterLevelState": "OPTIMAL",
+        "optimalLitterLevel": 450,
+    }
+
+
+async def test_properties_are_saved_only_when_they_change(tmp_path):
+    store = Store(":memory:")
+    adapter = LitterRobotAdapter(Hub(), store, "u", "p", TokenFile(tmp_path / "t.json"))
+    dirty = json.loads(FIXTURE.read_text()) | {"isLaserDirty": True}
+    for robot in (real_robot(), real_robot(), LitterRobot4(data=dirty, account=None)):
+        adapter._on_robot_update(robot)
+        await asyncio.sleep(0.05)  # the write runs in the background
+
+    changes = await store.box_property_changes("abc123unitid", NOW)
+    assert [change["value"] for change in changes["isLaserDirty"]] == [False, True]
+    assert [change["value"] for change in changes["DFILevelMM"]] == [75]
+    latest = await store.latest_box_properties("abc123unitid")
+    assert latest["isLaserDirty"] is True and latest["litterLevelState"] == "OPTIMAL"
+
+
+async def test_litter_level_is_not_saved_while_the_globe_turns(tmp_path):
+    store = Store(":memory:")
+    adapter = LitterRobotAdapter(Hub(), store, "u", "p", TokenFile(tmp_path / "t.json"))
+    turning = json.loads(FIXTURE.read_text()) | {"robotStatus": "ROBOT_CLEAN", "litterLevel": 300}
+    for robot in (real_robot(), LitterRobot4(data=turning, account=None), real_robot()):
+        adapter._on_robot_update(robot)
+        await asyncio.sleep(0.05)
+    changes = await store.box_property_changes("abc123unitid", NOW)
+    assert [change["value"] for change in changes["litterLevel"]] == [450]

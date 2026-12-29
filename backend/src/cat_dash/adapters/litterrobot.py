@@ -29,11 +29,14 @@ from ..drawer import FillModel, detect_empties, fill_model, forecast
 from ..hopper import DISTANCE_WINDOW, SETTLE, dispense_value, distances_around, is_stalled
 from ..hopper import estimate as hopper_estimate
 from ..hub import Hub
-from ..models import CatProfile, LitterBoxStatus, LitterEvent
+from ..models import ApiValue, CatProfile, LitterBoxStatus, LitterEvent
 from ..store import Store
 
 _LOGGER = logging.getLogger(__name__)
 NAME = "litterrobot"
+# API properties to save and show as they are: litter, DFI (the waste drawer) and dirty sensors.
+# DFI must be upper case, or it matches "laserBoardFirmwareVersion".
+_TRACKED_PROPERTY_RE = re.compile(r"[Ll]itter|DFI|[Dd]irty")
 _WEIGHT_RE = re.compile(r":\s*([\d.]+)\s*lbs", re.IGNORECASE)
 
 # How far back to backfill history on first start. A busy box logs ~60 entries/day
@@ -138,6 +141,17 @@ def _litter_distance(data: dict) -> float | None:
     return float(distance)
 
 
+def tracked_properties(data: dict) -> dict[str, ApiValue]:
+    """The API's own litter, DFI and dirty properties, unchanged. Matched by name, so one
+    that Whisker (or pylitterbot) adds later is picked up too."""
+    return {
+        name: value
+        for name, value in data.items()
+        if _TRACKED_PROPERTY_RE.search(name)
+        and (value is None or isinstance(value, (bool, int, float, str)))
+    }
+
+
 def status_from_robot(robot: Any, now: datetime | None = None) -> LitterBoxStatus:
     """Map a pylitterbot LitterRobot4 to our model.
 
@@ -169,6 +183,7 @@ def status_from_robot(robot: Any, now: datetime | None = None) -> LitterBoxStatu
         cat_weight_lbs=float(weight) if weight else None,
         lifetime_cycles=robot.cycle_count,
         sleeping=robot.is_sleeping,
+        api_properties=tracked_properties(data),
         updated_at=now or datetime.now(UTC),
     )
 
@@ -232,6 +247,8 @@ class LitterRobotAdapter:
         self._unsubscribers: list[Callable[[], None]] = []
         self._tasks: list[asyncio.Task] = []
         self._last_snapshot: dict[str, tuple[datetime, tuple]] = {}
+        # device_id -> the API property values last saved
+        self._saved_properties: dict[str, dict[str, ApiValue]] = {}
         self._insights: dict[str, Insight] = {}
         # device_id -> {"last_clean_cycle_at": dt, "last_cat_detected_at": dt}
         self._latest: dict[str, dict[str, Any]] = {}
@@ -309,6 +326,8 @@ class LitterRobotAdapter:
         robots = self.robots
         _LOGGER.info("Litter-Robot connected: %d robot(s)", len(robots))
         for robot in robots:
+            device_id = str(robot.id)
+            self._saved_properties[device_id] = await self._store.latest_box_properties(device_id)
             self._unsubscribers.append(
                 robot.on(EVENT_UPDATE, lambda r=robot: self._on_robot_update(r))
             )
@@ -367,6 +386,7 @@ class LitterRobotAdapter:
                 # A pushed state change (cat detected, cycle done...) means new activity.
                 self._schedule_sync()
             self._maybe_snapshot(status)
+            self._save_changed_properties(status)
         except Exception:
             _LOGGER.exception("Failed to process Litter-Robot update")
 
@@ -386,6 +406,23 @@ class LitterRobotAdapter:
             return
         self._last_snapshot[status.device_id] = (status.updated_at, values)
         task = asyncio.get_running_loop().create_task(self._store.add_litter_snapshot(status))
+        task.add_done_callback(_log_task_error)
+
+    def _save_changed_properties(self, status: LitterBoxStatus) -> None:
+        saved = self._saved_properties.setdefault(status.device_id, {})
+        changes = {
+            name: value
+            for name, value in status.api_properties.items()
+            if name not in saved or saved[name] != value
+        }
+        if status.litter_distance_mm is None:  # the globe is turning: not a real level
+            changes.pop("litterLevel", None)
+        if not changes:
+            return
+        saved.update(changes)
+        task = asyncio.get_running_loop().create_task(
+            self._store.add_box_properties(status.device_id, status.updated_at, changes)
+        )
         task.add_done_callback(_log_task_error)
 
     def _schedule_sync(self) -> None:

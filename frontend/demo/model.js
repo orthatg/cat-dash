@@ -381,6 +381,21 @@ export function statusJson(config = settings, now = Date.now()) {
     hopper_stalled: boxSettings.cyclesSinceDispense >= STALLED_CYCLES,
     hopper_last_dispensed_at: iso(now - (boxSettings.cyclesSinceDispense / CYCLES_PER_DAY) * DAY),
     hopper_cycles_since_dispense: boxSettings.cyclesSinceDispense,
+    api_properties: {
+      DFIFullCounter: pct >= 100 ? 1 : 0,
+      DFILevelMM: 75,
+      DFILevelPercent: pct,
+      DFINumberOfCycles: 17,
+      DFITriggerCount: 0,
+      isDFIFull: pct >= 100,
+      isDFIPartialFull: pct >= 5,
+      isDFIResetPending: false,
+      isLaserDirty: false,
+      litterLevel: { OPTIMAL: 450, REFILL: 465, EMPTY: 480 }[boxSettings.litter],
+      litterLevelPercentage: { OPTIMAL: 0.9, REFILL: 0.55, EMPTY: 0.2 }[boxSettings.litter],
+      litterLevelState: boxSettings.litter,
+      optimalLitterLevel: 450,
+    },
     updated_at: iso(reported),
   };
   const feeders = Object.entries(config.feeders).map(([name, feederSettings], index) => {
@@ -576,6 +591,21 @@ export const history = {
           days_since_previous: index ? +((time - all[index - 1]) / DAY).toFixed(2) : null,
         })),
       levels,
+    };
+  },
+  /** litterLevel wanders a few mm around its current value; the other two never change. */
+  litterProperties(days, config = settings, now = Date.now()) {
+    const { litterLevel, optimalLitterLevel, DFILevelMM } = statusJson(config, now).litter_boxes[0].api_properties;
+    const random = rand("litter-level");
+    const start = now - days * DAY;
+    const count = days * 4;
+    return {
+      litterLevel: Array.from({ length: count }, (_, index) => ({
+        timestamp: iso(start + index * 6 * HOUR),
+        value: index === count - 1 ? litterLevel : litterLevel + Math.round((random() - 0.5) * 8),
+      })),
+      optimalLitterLevel: [{ timestamp: iso(start), value: optimalLitterLevel }],
+      DFILevelMM: [{ timestamp: iso(start), value: DFILevelMM }],
     };
   },
   feederDaily(name, days) {
