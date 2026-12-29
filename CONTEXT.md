@@ -21,7 +21,8 @@ under its API name. Saved on each change; History shows a few, unchanged. The me
 is unknown.
 
 **Hopper**: the LitterHopper add-on that tops the litter up. It has no sensor: its level is
-an **estimate** from dispenses since it was assumed refilled (at the last drawer empty). It has
+an **estimate** from dispenses since it was assumed refilled (at the last drawer empty). It's
+**empty** only once a dispense reads low; a used-up count is just "nearly empty". It has
 **stalled** when many clean cycles pass with no dispense at all.
 
 **Feeder**: a Petlibro feeder with an RFID cat reader. Reports portions dispensed, the next
